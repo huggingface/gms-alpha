@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generative Media Spec — Design</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar">
+  <div class="brand"><span class="dot"></span> Generative Media Spec</div>
+  <div class="version">gms/0.1 · draft</div>
+  <a class="doc-link" href="index.html">Specification</a>
+  <a class="doc-link current" href="design.html">Design</a>
+  <div class="subnav">
+    <a href="#design-why">Why a media-native standard</a>
+    <a href="#design-surface">The parameter surface of real models</a>
+    <a href="#design-operations">Operations</a>
+    <a href="#design-guidance">Declared guidance semantics</a>
+    <a href="#design-conditional">Conditional validity</a>
+    <a href="#design-lattices">Lattices and the resolved block</a>
+    <a href="#design-manifests">Manifests travel with the model</a>
+    <a href="#design-presets">Presets</a>
+    <a href="#design-prompts">Prompt structure</a>
+    <a href="#design-ports">Multi-reference inputs</a>
+    <a href="#design-outputs">Multi-part outputs</a>
+    <a href="#design-refs">Generation references</a>
+    <a href="#design-streaming">Streaming</a>
+    <a href="#design-profiles">Profiles</a>
+    <a href="#design-graphs">The graph boundary</a>
+    <a href="#design-compat">Compatibility</a>
+  </div>
+</nav>
+<main><div class="prose">
+
+<h1 id="design">Design</h1>
+<p class="subtitle">The reasoning behind each mechanism in the specification.</p>
+<p>GMS is built for three properties: you can swap providers without changing client code; the same model exposes the same interface on every host; and front ends are built once, against the protocol, instead of once per model. Each section below states a design decision and the facts about real models and serving systems behind it.</p>
+
+<h2 id="design-why">Why a media-native standard</h2>
+<p>The OpenAI chat-completions format became the de facto LLM serving interface because the IO shape of language models is genuinely universal: messages in, message out, tokens streamed. A fixed schema was enough. Its media endpoints show what happens when that approach meets generation models:</p>
+<ul>
+  <li><code>POST /v1/images/generations</code> is one hardcoded schema for all models. Per-model validity lives in description strings: the <code>quality</code> enum is the union <code>[standard, hd, low, medium, high, auto]</code> with prose noting that <code>hd</code> applies to DALL·E 3 only and <code>low</code>/<code>medium</code>/<code>high</code> to GPT image models only; <code>size</code> mixes every model's resolutions in one enum; <code>response_format</code> is ignored by GPT image models, which always return base64. A schema-valid request can still fail at runtime, and a client cannot render a correct interface for a given model without a human reading the docs.</li>
+  <li>The images and videos endpoints have no concept of seed, negative prompt, steps, guidance, scheduler, or adapters; and because the schema is closed, there is no legal place to add them.</li>
+  <li>Binary IO differs by endpoint: generations is JSON, edits is multipart with a <code>mask</code> that applies to the first image by convention, DALL·E URLs expire in 60 minutes while GPT image models return base64 only.</li>
+  <li>The Sora videos API is job-based (the right call), but its <code>seconds</code> parameter is a string enum <code>["4", "8", "12"]</code>, <code>size</code> is an enum of four resolutions, and a single optional <code>input_reference</code> takes different shapes in the multipart and JSON bodies.</li>
+</ul>
+<p>Open-source serving inherits these limits. vLLM-Omni's image API passes resolution, steps, guidance, and seed through the OpenAI client's untyped <code>extra_body</code>, forwarded to the pipeline without validation: unsupported parameters are silently ignored, and invalid values surface as errors from inside the pipeline. Generic tooling needs declared parameters, and an untyped escape hatch has none.</p>
+<p>GMS keeps the property that made chat completions succeed (one envelope every client can rely on) and adds the property media models need: a machine-readable, per-model description of everything that varies.</p>
+
+<h2 id="design-surface">The parameter surface of real models</h2>
+<p>The call signatures of current image, video, and music models set the requirements. The recurring patterns:</p>
+<div class="table-wrap"><table>
+  <tr><th>Pattern</th><th>Examples</th></tr>
+  <tr><td><strong>Same name, different semantics</strong></td><td><code>guidance_scale</code> is true CFG in SDXL, Krea 2, and FLUX.2 Klein, but an embedded distilled-guidance signal in FLUX.1, FLUX.2, and Qwen Image, where real CFG is a separate <code>true_cfg_scale</code>, off by default in FLUX.1 and on by default in Qwen Image. Krea 2's scale is additionally offset: <code>0</code> disables guidance where <code>1</code> does elsewhere. Attention-kwargs dictionaries have three different names across five pipeline families.</td></tr>
+  <tr><td><strong>Conditionally dead parameters</strong></td><td><code>negative_prompt</code> is silently ignored unless <code>true_cfg_scale &gt; 1</code> (FLUX.1), <code>guidance &gt; 0</code> (Krea 2), or the checkpoint is non-distilled (FLUX.2 Klein). LTX 2.5's spatio-temporal and modality-isolation guidance default on independently of <code>guidance_scale</code>; distilled checkpoints require seven parameters explicitly zeroed, or quality degrades at three times the compute.</td></tr>
+  <tr><td><strong>Discrete lattices, silent snapping</strong></td><td>Dimensions must be divisible by 8, 16, 32, or 64 depending on model and stage. Frame counts sit on incompatible grids: 4k+1 (Wan, rounds to nearest), 8k+1 (LTX), 17n+5 with a 5–15&nbsp;s window (MiniMax H3, snaps up). FLUX Kontext snaps to resolution buckets; Qwen-Image-Layered accepts exactly two resolutions. Delivered dimensions routinely differ from requested ones, usually with only a warning.</td></tr>
+  <tr><td><strong>Multi-stage pipelines</strong></td><td>SDXL base→refiner hands off partially denoised latents via <code>denoising_end</code>/<code>denoising_start</code>. LTX 2.5 runs a half-resolution stage, a latent upsample, and a second stage that accepts no height or width. FLUX Redux is a prior pipeline whose only output is prompt embeddings.</td></tr>
+  <tr><td><strong>Typed multi-reference inputs</strong></td><td>FLUX.2 conditions on up to ~10 reference images; Qwen Image Edit Plus on 1–3. MiniMax H3's reference mode takes up to 9 images, 3 videos, and 3 audio clips, order-sensitive, each carrying its own fps or sample rate. Wan VACE combines reference images, a control video, and a mask with per-layer scales.</td></tr>
+  <tr><td><strong>Multi-part outputs</strong></td><td>LTX 2.5 and MiniMax H3 generate video and audio jointly in one denoising loop. Qwen-Image-Layered outputs an ordered list of RGBA layers. ACE-Step 1.5 extracts and generates stems.</td></tr>
+  <tr><td><strong>Operations on previous outputs</strong></td><td>ACE-Step's retake, repaint, extend, and edit modes consume a prior generation plus a time window; extend is repaint with out-of-range bounds. Sora exposes remix. Long-video workflows chain each clip's final frames into the next clip's conditioning.</td></tr>
+  <tr><td><strong>Multiple text channels</strong></td><td>Music models condition on style tags or a structured caption and on lyrics as separate streams (ACE-Step gives each its own guidance scale), with a section-tag microformat (<code>[verse]</code>, <code>[chorus]</code>; MiniMax Music 3 drops section-line text that shares a line with the tag). SDXL and FLUX route <code>prompt_2</code> to a different text encoder. ACE-Step 1.5 adds typed bpm, key, and time-signature parameters.</td></tr>
+  <tr><td><strong>In-pipeline auxiliary models</strong></td><td>FLUX.2 upsamples captions with its own VLM. LTX 2.5 has optional prompt enhancement with its own seed. Qwen-Image-Layered captions its input when no prompt is given. Hosted deployments commonly run safety filters before generation.</td></tr>
+  <tr><td><strong>Duration is not one thing</strong></td><td>Seconds (ACE-Step; an upper bound with model-decided early stop in MiniMax Music 3), frames on model-specific grids (every video model), token budgets (MusicGen and Music 3's server surface), or model-chosen (LTX 2.5's duration head predicts length from the prompt when <code>num_frames</code> is omitted).</td></tr>
+  <tr><td><strong>Recipe bundles</strong></td><td>Distillation setups pair a LoRA with a step count, <code>cfg=1</code>, a scheduler shift, and specific sigmas that only work together (lightx2v for Wan, Lightning for Qwen and FLUX, LTX distilled). Exposed as independent knobs, they are routinely misconfigured, including by official model-card snippets.</td></tr>
+</table></div>
+<p>Community workflow practice points the same direction. The mechanisms most used in ComfyUI workflows — LoRA stacks with per-component strengths, distillation bundles, two-stage denoise handoffs, partial-schedule denoise, reference-image conditioning, ControlNet stacks with start/end fractions, scheduler shift, mask inpainting, CFG-family patches — all reduce to flat or structured parameters. Only a small residue (mid-schedule model swaps at arbitrary sigmas, noise injection, per-block LoRA weighting, attention coupling, unbounded extension loops) genuinely requires a graph. A non-graph API can therefore cover the large majority of real usage, provided it can express structured parameters as well as flat ones.</p>
+
+<h2 id="design-operations">Operations</h2>
+<p>In existing pipelines, a parameter named <code>image</code> means five different things: the init image (SDXL img2img), the control image (SDXL ControlNet), a reference list (FLUX.2, Qwen Edit Plus), an RGBA decomposition source (Qwen-Image-Layered), or a keyframe (image-to-video). Overloading one name forces every consumer to know which pipeline it is talking to.</p>
+<p>GMS instead makes the <strong>operation</strong> the unit of description. <code>text_to_image</code>, <code>edit</code>, <code>inpaint</code>, <code>image_to_video</code>, and <code>repaint</code> each declare their own inputs, outputs, and parameters, so "image" is always a specific named input with a specific role in a specific operation. Well-known operation names let clients group, label, and iconify without understanding each model. Pinning each name's canonical inputs and outputs in a closed registry lets Core-profile clients build requests without reading manifests.</p>
+
+<h2 id="design-guidance">Declared guidance semantics</h2>
+<p>Reusing the name <code>guidance_scale</code> for both classifier-free guidance and distilled-guidance embeddings is a common source of cross-model confusion: the same value produces different behavior, and a negative prompt may or may not do anything. GMS keeps the single name but requires the manifest to declare its <code>kind</code>, <code>cfg</code> or <code>distilled</code>; guidance-distilled models such as MiniMax H3 expose no scale at all and simply omit it. A client can then label the control honestly and know whether a negative prompt can ever apply. A model with both mechanisms declares two parameters instead of overloading one.</p>
+
+<h2 id="design-conditional">Conditional validity</h2>
+<p>A parameter that is accepted and ignored is worse than one that is rejected: users tune a dead control and attribute the results to it. These inert-unless conditions are everywhere in current models (a negative prompt gated on a guidance mode being active is the common case), so GMS encodes them as <code>active_when</code> and requires servers to reject values supplied for inactive parameters. The condition language is limited to single-parameter comparisons and conjunction on purpose: it is sufficient for every known case, and small enough that every client implements it identically.</p>
+
+<h2 id="design-lattices">Lattices and the resolved block</h2>
+<p>Because valid dimensions and lengths sit on model-specific grids, some divergence between requested and delivered values is unavoidable. GMS handles this in both directions: the manifest declares the lattice and the snapping policy up front, so clients can pre-snap in the interface, and the <code>resolved</code> block reports every value the server actually used: the seeds, snapped frame counts, auto-chosen durations and sizes, effective post-preset parameters, rewritten prompts, and a content-addressed model version. <code>resolved</code> is what makes generations reproducible and auditable; a rewritten prompt the user never saw breaks reproducibility unless it is reported.</p>
+<p><code>duration</code> is specified in seconds because that is the unit of user intent; frames, tokens, and early-stopping are server-side mappings, reported back in <code>resolved</code>.</p>
+
+<h2 id="design-manifests">Manifests travel with the model</h2>
+<p>If every host authored its own manifest for the same weights, two hosts of the same model would expose different structures (different custom parameter names, different operation splits) and clients would need per-host code for the same model. GMS relies on convergence: models ship a manifest, servers pass it through, and a server-authored manifest is permitted but visible as such.</p>
+<p>The precedent is chat templates. Prompt formatting for instruction-tuned LLMs was per-server folklore until the template moved into the model repository as <code>chat_template</code>; once the contract traveled with the weights, every serving stack rendered prompts identically. GMS applies the same move to the whole IO contract. Two hosts of the same published manifest then differ only in capabilities, limits, and price, the same way two hosts of the same LLM differ today.</p>
+<p>The discovery response supports this structurally: the manifest is served <strong>verbatim</strong> (so verification is a plain hash comparison against the declared source), and everything server-specific (hosted operations, capabilities, tightened limits, extra presets) lives in a separate <code>server</code> overlay with a trivial merge rule. An earlier form of this design let servers apply "permitted modifications" directly to the manifest; that made verification require a diff algorithm every client would have to implement identically, so no client would verify at all. The verbatim-plus-overlay split keeps verification one line of code.</p>
+<p>The same boundary lets a server serve less than the model can do, at every granularity: hosting a subset of operations, capping parameters, disabling an optional input (a server can host image-to-video while declining its optional last-frame conditioning input), or applying no adapters at all. Whether a LoRA can apply to a model, and to which components, is a fact about the weights and lives in the manifest; whether a deployment will fetch and apply one is a fact about the server and lives in the overlay. In every case the manifest stays intact and the restriction is visible in the overlay, so clients render what this host actually offers while still knowing what the model itself supports.</p>
+<p>Serving a divergent manifest is discouraged, but not forbidden. A host that authors its own (for a model that publishes none, or because it serves the model differently) omits <code>canonical</code>, and clients know the description is host-local. The important separation is between serving and front ends; the same discovery flow covers both cases, and convergence on published manifests is the expected steady state.</p>
+
+<h2 id="design-presets">Presets</h2>
+<p>Distillation recipes are bundles: a LoRA, a step count, a guidance setting, a scheduler shift, and specific sigmas that only work together. LTX 2.5 is the clearest example: its pipeline defaults enable spatio-temporal and modality-isolation guidance independently of <code>guidance_scale</code>, so a distilled checkpoint run with default parameters silently executes three transformer passes per step with degraded output; the correct configuration zeroes seven parameters. Exposed as loose knobs, these recipes are routinely misconfigured.</p>
+<p>Presets package a recipe under a single name. The reserved names <code>default</code>, <code>fast</code>, and <code>quality</code> give Core-profile clients a portable quality axis on every model; the precedence rule (defaults → preset → explicit values) keeps every preset individually overridable and the effective result inspectable in <code>resolved</code>. The same reasoning trimmed the core vocabulary: pinning cross-model semantics for expert knobs like sigma arrays or timestep shifts buys nothing a preset plus <code>params.custom</code> doesn't, and every core name is a permanent commitment.</p>
+
+<h2 id="design-prompts">Prompt structure</h2>
+<p>A plain string must always work, so the minimal request stays minimal. Above it, the specification standardizes only what it can pin exactly:</p>
+<ul>
+  <li><strong>Weights are structured numbers.</strong> The <code>(word:1.3)</code> microsyntax is interpreted differently by major implementations: ComfyUI scales embeddings directly while A1111 renormalizes against the mean, so identical strings produce different results. A wire format must not inherit that ambiguity. Weighted parts carry plain numbers, and <code>weight_interpretation</code> is an enumerated declaration (<code>embedding_scale</code> or <code>normalized</code>), because a weight without a defined application rule would be as non-portable as the syntax it replaces.</li>
+  <li><strong>Text channels are separate inputs.</strong> A caption and lyrics are separate conditioning streams with separate guidance; per-encoder prompts are the same situation in image models. Modeling them as named inputs gives each its own schema and documentation.</li>
+</ul>
+<p>Regional prompting, prompt scheduling, and structured text-input microformats (section-tag validation for lyrics) were designed and deferred: each is real, but each adds a parsing obligation to every server for a feature a minority of models consume, and none is needed for the three properties above. They are candidates for promotion once the core is proven.</p>
+
+<h2 id="design-ports">Multi-reference inputs</h2>
+<p>Reference conditioning is now central to editing models, and it is typed, bounded, and sometimes ordered: FLUX.2 takes up to ~10 reference images, Qwen Image Edit Plus 1–3, and MiniMax H3's reference banks are order-sensitive with per-item fps and sample rates. Inputs with <code>multiple: {max, ordered}</code> and per-item metadata schemas express all of this declaratively, and a Full-profile client can render an unrecognized input correctly from its type alone. Control conditioning is specified as a structured list (image, mode, scale, start/end fractions) because that shape is the one structured parameter existing APIs already agree on.</p>
+
+<h2 id="design-outputs">Multi-part outputs</h2>
+<p>Joint audio-video generation (LTX 2.5, MiniMax H3), layered image decomposition (Qwen-Image-Layered), and stem-level music operations (ACE-Step 1.5) all produce multiple artifacts from one generation. GMS represents them as named outputs. Two shape rules keep clients simple:</p>
+<ul>
+  <li><strong>Outputs are always arrays.</strong> A response field that is sometimes a value and sometimes an array (when <code>count &gt; 1</code>) is a common source of client bugs: every SDK adds a wrapper, and some clients forget to. Arrays of length one are cheap; type-changing responses are not.</li>
+  <li><strong>No protocol-level muxing.</strong> A model that generates video and audio jointly declares a video output that already contains the audio track, and optionally a separate audio output. An earlier form of this design carried a four-part muxing mechanism (a capability, a request option, and two output fields) to save clients one ffmpeg call; it added more surface than it saved.</li>
+</ul>
+
+<h2 id="design-refs">Generation references</h2>
+<p>Iterating on a previous result is a first-class usage pattern: ACE-Step's retake, repaint, and extend consume a prior output plus a time window; video extension chains clips; detailer-style workflows regenerate spatial regions. One mechanism covers all of these: any media input may reference a previous generation's output, optionally windowed in time or space, with out-of-range windows expressing extension on inputs that declare it. References also let servers reuse cached latents for their own outputs instead of a decode–upload–re-encode round trip. Because chaining lives in client requests, the protocol gains iteration without becoming a workflow language.</p>
+
+<h2 id="design-streaming">Streaming</h2>
+<p>LLM token streaming has one natural shape. Media streaming has three, and they need to stay separate:</p>
+<ul>
+  <li><strong>Progress</strong> — numbers for progress bars, stage-aware so multi-stage pipelines are legible without exposing their internals.</li>
+  <li><strong>Previews</strong> — disposable in-progress glimpses that are never authoritative.</li>
+  <li><strong>Progressive output</strong> — final media arriving early. Causal video VAEs decode frame batches as their latents finish, and autoregressive music models vocode in windows; both produce authoritative bytes during generation. The progressive stream is an append-only file of exactly those bytes: a server may only write what it will never retract, and the finished stream is identical in content to the final artifact.</li>
+</ul>
+<p>The progressive endpoint is a plain growing file that standard media elements play with no streaming code, so the simplest streaming client is just a URL. Reconnection semantics for the event stream are specified (<code>Last-Event-ID</code>, with required replay of state transitions and completion) because without them every client invents its own reconnect behavior, and the same stream ends up behaving differently across hosts on an unreliable connection.</p>
+<p>A richer segment-level surface (addressable chunk events with spans, indexes, and replay) was designed and deliberately deferred: it is the most expensive part of a server implementation (segment storage, addressability, replay of chunk history), and the progressive URL already delivers the user-visible result, playback while generating. The companion realtime specification will pressure-test segment semantics before they enter this one.</p>
+
+<h2 id="design-profiles">Profiles</h2>
+<p>Extensibility must not erode portability. The two client profiles hold both ends:</p>
+<ul>
+  <li><strong>Core profile.</strong> A request built from a listed well-known operation, that operation's registry-defined canonical inputs, reserved presets, and <code>seed</code>/<code>count</code> is portable across every server hosting the model. An earlier form promised that any core-vocabulary request is "always valid on any server" — which contradicted strict validation the moment a client sent <code>steps</code> to a model that doesn't declare it, or a width to a bucket-only model. The guarantee covers only what holds on every server; the default <code>snap: nearest</code> policy then lets the remaining core parameters degrade gracefully instead of erroring, with <code>resolved</code> reporting what ran.</li>
+  <li><strong>Full profile.</strong> Manifest-driven rendering means a rich client supports a model released after the client shipped, with no update. This is the capability the current ecosystem lacks: each demo, workflow, and app is bespoke per model. It is also why the custom-parameter language is a closed, renderable subset of JSON Schema: every schema a server must validate is one a client can turn into a control.</li>
+</ul>
+<p>Because the custom layer is schema-described and travels with the model, model-specific does not mean host-specific: "custom" means identical everywhere, which is what a client ecosystem needs from it.</p>
+
+<h2 id="design-graphs">The graph boundary</h2>
+<p>GMS describes single invocations and stops there. The residue that genuinely requires a graph (mid-schedule model swaps at arbitrary sigmas, noise injection and restart sampling, per-block LoRA weighting, attention coupling, unbounded extension loops) is the domain of node-based tools, and a specification that tried to absorb it would trade its adoptability for an incomplete graph language. Generation references carry the most common cross-invocation patterns (iteration, extension, chaining) without server-side orchestration. Training is a different lifecycle. A universal scheduler registry would be false precision: the same sampler name does not guarantee the same numerics across implementations, so scheduler and sampler choices stay model-specific custom parameters.</p>
+
+<h2 id="design-compat">Compatibility</h2>
+<p>Adapters in both directions are cheap and lower switching costs:</p>
+<ul>
+  <li><strong>OpenAI-compatible → GMS</strong>: <code>/v1/images/generations</code> maps to a waited <code>text_to_image</code> generation (<code>size</code> → width/height, <code>n</code> → <code>count</code>); the edits endpoint's image and mask map to the corresponding inputs. Sora's video objects map nearly one-to-one onto generations — <code>status</code>, <code>progress</code>, and remix are subsumed by the lifecycle and generation references.</li>
+  <li><strong>GMS → existing clients</strong>: a serving stack that adopts GMS can keep its OpenAI-compatible endpoint as a thin adapter over it, replacing untyped <code>extra_body</code> forwarding without breaking existing integrations.</li>
+</ul>
+
+
+<footer class="doc-footer">Generative Media Spec · gms/0.1 draft · <a href="index.html">Specification</a></footer>
+</div></main>
+</div>
+</body>
+</html>

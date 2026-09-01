@@ -1,0 +1,207 @@
+{
+  "spec": "gms/0.1",
+  "id": "black-forest-labs/flux.2",
+  "modalities": {
+    "in": [
+      "image"
+    ],
+    "out": [
+      "image"
+    ]
+  },
+  "operations": {
+    "text_to_image": {
+      "description": "Text-to-image generation.",
+      "inputs": {
+        "prompt": {
+          "type": "prompt",
+          "required": true,
+          "description": "The image description. Optionally upsampled by the model's built-in VLM before encoding."
+        }
+      },
+      "outputs": {
+        "image": {
+          "type": "image",
+          "description": "The generated image."
+        }
+      },
+      "params": {
+        "core": {
+          "width": {
+            "default": 1024,
+            "min": 256,
+            "max": 2048,
+            "multiple_of": 16
+          },
+          "height": {
+            "default": 1024,
+            "min": 256,
+            "max": 2048,
+            "multiple_of": 16
+          },
+          "steps": {
+            "default": 50,
+            "min": 1,
+            "max": 100
+          },
+          "guidance_scale": {
+            "kind": "distilled",
+            "default": 4.0,
+            "min": 1.0,
+            "max": 10.0,
+            "description": "Embedded (distilled) guidance conditioning signal; there is no negative condition."
+          },
+          "seed": {},
+          "count": {
+            "default": 1,
+            "min": 1,
+            "max": 4
+          }
+        },
+        "custom": {
+          "caption_upsample_temperature": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.15,
+            "description": "Temperature for the model's built-in VLM prompt upsampler. 0 disables sampling variance."
+          }
+        }
+      },
+      "presets": {
+        "default": {},
+        "fast": {
+          "description": "Reduced step count for interactive latency.",
+          "params": {
+            "steps": 28
+          }
+        },
+        "quality": {
+          "description": "Full schedule with slightly stronger guidance.",
+          "params": {
+            "steps": 50,
+            "guidance_scale": 4.5
+          }
+        }
+      },
+      "stages": [
+        {
+          "id": "caption_upsample",
+          "kind": "prompt_rewrite"
+        },
+        {
+          "id": "denoise",
+          "kind": "denoise"
+        },
+        {
+          "id": "decode",
+          "kind": "decode"
+        }
+      ]
+    },
+    "image_to_image": {
+      "description": "Text-to-image generation conditioned on reference images.",
+      "inputs": {
+        "prompt": {
+          "type": "prompt",
+          "required": true,
+          "description": "The image description. Optionally upsampled by the model's built-in VLM before encoding."
+        },
+        "image": {
+          "type": "image",
+          "required": true,
+          "multiple": {
+            "max": 10
+          },
+          "description": "Reference images that guide generation."
+        }
+      },
+      "outputs": {
+        "image": {
+          "type": "image",
+          "description": "The generated image."
+        }
+      },
+      "params": {
+        "core": {
+          "width": {
+            "default": 1024,
+            "min": 256,
+            "max": 2048,
+            "multiple_of": 16
+          },
+          "height": {
+            "default": 1024,
+            "min": 256,
+            "max": 2048,
+            "multiple_of": 16
+          },
+          "steps": {
+            "default": 50,
+            "min": 1,
+            "max": 100
+          },
+          "guidance_scale": {
+            "kind": "distilled",
+            "default": 4.0,
+            "min": 1.0,
+            "max": 10.0,
+            "description": "Embedded (distilled) guidance conditioning signal; there is no negative condition."
+          },
+          "seed": {},
+          "count": {
+            "default": 1,
+            "min": 1,
+            "max": 4
+          }
+        },
+        "custom": {
+          "caption_upsample_temperature": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.15,
+            "description": "Temperature for the model's built-in VLM prompt upsampler. 0 disables sampling variance."
+          }
+        }
+      },
+      "presets": {
+        "default": {},
+        "fast": {
+          "description": "Reduced step count for interactive latency.",
+          "params": {
+            "steps": 28
+          }
+        },
+        "quality": {
+          "description": "Full schedule with slightly stronger guidance.",
+          "params": {
+            "steps": 50,
+            "guidance_scale": 4.5
+          }
+        }
+      },
+      "stages": [
+        {
+          "id": "caption_upsample",
+          "kind": "prompt_rewrite"
+        },
+        {
+          "id": "denoise",
+          "kind": "denoise"
+        },
+        {
+          "id": "decode",
+          "kind": "decode"
+        }
+      ]
+    }
+  },
+  "adapters": {
+    "lora": {
+      "targets": [
+        "transformer"
+      ]
+    }
+  }
+}

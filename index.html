@@ -1,0 +1,898 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generative Media Spec</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap">
+<style>
+/* OGM docs — Hugging Face doc-builder-style system */
+:root {
+  --bg: #ffffff;
+  --text: #374151;
+  --heading: #111827;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+  --link: #2563eb;
+  --code-bg: #f9fafb;
+  --code-border: #e5e7eb;
+  --inline-code-bg: #f3f4f6;
+  --inline-code-text: #1f2937;
+  --tip-border: #10b981;
+  --tip-bg: #ecfdf5;
+  --warn-border: #f59e0b;
+  --warn-bg: #fffbeb;
+  --sidebar-bg: #ffffff;
+  --hf-yellow: #ffd21e;
+  --th-bg: #f9fafb;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0f19;
+    --text: #d1d5db;
+    --heading: #f9fafb;
+    --muted: #9ca3af;
+    --border: #1f2937;
+    --border-strong: #374151;
+    --link: #60a5fa;
+    --code-bg: #111827;
+    --code-border: #1f2937;
+    --inline-code-bg: #1f2937;
+    --inline-code-text: #e5e7eb;
+    --tip-border: #10b981;
+    --tip-bg: rgba(16, 185, 129, 0.08);
+    --warn-border: #f59e0b;
+    --warn-bg: rgba(245, 158, 11, 0.08);
+    --sidebar-bg: #0b0f19;
+    --th-bg: #111827;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b0f19;
+  --text: #d1d5db;
+  --heading: #f9fafb;
+  --muted: #9ca3af;
+  --border: #1f2937;
+  --border-strong: #374151;
+  --link: #60a5fa;
+  --code-bg: #111827;
+  --code-border: #1f2937;
+  --inline-code-bg: #1f2937;
+  --inline-code-text: #e5e7eb;
+  --tip-border: #10b981;
+  --tip-bg: rgba(16, 185, 129, 0.08);
+  --warn-border: #f59e0b;
+  --warn-bg: rgba(245, 158, 11, 0.08);
+  --sidebar-bg: #0b0f19;
+  --th-bg: #111827;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Source Sans 3", "Source Sans Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.layout { display: flex; min-height: 100vh; }
+
+/* Sidebar */
+nav.sidebar {
+  width: 270px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border);
+  background: var(--sidebar-bg);
+  padding: 24px 16px 48px 24px;
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100vh;
+  overflow-y: auto;
+  font-size: 14px;
+}
+nav.sidebar .brand {
+  display: flex; align-items: center; gap: 8px;
+  font-weight: 700; color: var(--heading); font-size: 15px;
+  margin-bottom: 4px;
+}
+nav.sidebar .brand .dot {
+  width: 14px; height: 14px; border-radius: 3px; background: var(--hf-yellow);
+  flex-shrink: 0;
+}
+nav.sidebar .version { color: var(--muted); font-size: 12px; margin-bottom: 20px; }
+nav.sidebar .nav-section {
+  text-transform: uppercase; letter-spacing: 0.05em; font-size: 11px;
+  font-weight: 600; color: var(--muted); margin: 18px 0 6px;
+}
+nav.sidebar a {
+  display: block; color: var(--text); text-decoration: none;
+  padding: 3px 8px; border-radius: 6px; margin-left: -8px;
+}
+nav.sidebar a:hover { background: var(--inline-code-bg); }
+nav.sidebar a.active { color: var(--link); font-weight: 600; }
+nav.sidebar a.doc-link { font-weight: 600; color: var(--heading); }
+nav.sidebar a.doc-link.current { color: var(--link); }
+nav.sidebar .subnav { border-left: 1px solid var(--border); margin: 4px 0 8px 4px; padding-left: 12px; }
+
+/* Main content */
+main {
+  flex: 1;
+  min-width: 0;
+  padding: 48px 40px 120px;
+}
+.prose { max-width: 730px; margin: 0 auto; }
+
+h1 {
+  color: var(--heading);
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0 0 6px;
+  letter-spacing: -0.01em;
+}
+p.subtitle { color: var(--muted); font-size: 1.05rem; margin: 0 0 8px; }
+.badges { display: flex; gap: 8px; margin: 14px 0 32px; flex-wrap: wrap; }
+.badge {
+  font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px;
+  border: 1px solid var(--border-strong); color: var(--muted);
+}
+.badge.yellow { background: var(--hf-yellow); color: #111827; border-color: var(--hf-yellow); }
+
+h2 {
+  color: var(--heading);
+  font-size: 1.45rem;
+  font-weight: 700;
+  margin: 48px 0 12px;
+  padding-top: 8px;
+  letter-spacing: -0.01em;
+}
+h3 {
+  color: var(--heading);
+  font-size: 1.12rem;
+  font-weight: 600;
+  margin: 32px 0 8px;
+}
+h2 a.anchor, h3 a.anchor {
+  opacity: 0; text-decoration: none; color: var(--muted);
+  margin-left: 6px; font-weight: 400;
+}
+h2:hover a.anchor, h3:hover a.anchor { opacity: 1; }
+
+p { margin: 12px 0; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+ul, ol { padding-left: 24px; margin: 12px 0; }
+li { margin: 5px 0; }
+strong { color: var(--heading); }
+hr { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
+
+/* Code */
+code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.855em;
+  background: var(--inline-code-bg);
+  color: var(--inline-code-text);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+pre {
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: 8px;
+  padding: 16px 18px;
+  overflow-x: auto;
+  margin: 16px 0;
+  line-height: 1.55;
+}
+pre code {
+  background: none; border: none; padding: 0;
+  font-size: 13px; color: var(--text);
+}
+pre .k { color: #0f766e; }
+pre .s { color: #b45309; }
+pre .c { color: var(--muted); font-style: italic; }
+:root[data-theme="dark"] pre .k { color: #5eead4; }
+:root[data-theme="dark"] pre .s { color: #fcd34d; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) pre .k { color: #5eead4; }
+  :root:not([data-theme="light"]) pre .s { color: #fcd34d; }
+}
+
+/* Tables */
+.table-wrap { overflow-x: auto; margin: 16px 0; }
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+  line-height: 1.55;
+}
+th {
+  background: var(--th-bg);
+  color: var(--heading);
+  font-weight: 600;
+  text-align: left;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+}
+td { padding: 8px 12px; border: 1px solid var(--border); vertical-align: top; }
+td code, th code { white-space: nowrap; }
+
+/* Callouts (doc-builder Tip) */
+.tip, .warning {
+  border-left: 4px solid var(--tip-border);
+  background: var(--tip-bg);
+  border-radius: 0 8px 8px 0;
+  padding: 12px 18px;
+  margin: 18px 0;
+  font-size: 15px;
+}
+.warning { border-left-color: var(--warn-border); background: var(--warn-bg); }
+.tip p, .warning p { margin: 6px 0; }
+
+/* Endpoint rows */
+.endpoint {
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+  margin: 20px 0 6px;
+}
+.method {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+}
+.method.get { background: rgba(16,185,129,0.12); color: #059669; }
+.method.post { background: rgba(37,99,235,0.12); color: #2563eb; }
+.method.delete { background: rgba(220,38,38,0.12); color: #dc2626; }
+:root[data-theme="dark"] .method.get { color: #34d399; }
+:root[data-theme="dark"] .method.post { color: #60a5fa; }
+:root[data-theme="dark"] .method.delete { color: #f87171; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .method.get { color: #34d399; }
+  :root:not([data-theme="light"]) .method.post { color: #60a5fa; }
+  :root:not([data-theme="light"]) .method.delete { color: #f87171; }
+}
+.endpoint code { background: none; padding: 0; font-size: 15px; color: var(--heading); font-weight: 600; }
+
+footer.doc-footer {
+  margin-top: 72px; padding-top: 16px; border-top: 1px solid var(--border);
+  color: var(--muted); font-size: 13px;
+}
+
+@media (max-width: 900px) {
+  .layout { display: block; }
+  nav.sidebar {
+    position: static; width: auto; height: auto; border-right: none;
+    border-bottom: 1px solid var(--border); padding: 16px 20px;
+  }
+  nav.sidebar .subnav { display: none; }
+  main { padding: 32px 20px 80px; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="sidebar">
+  <div class="brand"><span class="dot"></span> Generative Media Spec</div>
+  <div class="version">gms/0.1 · draft</div>
+  <a class="doc-link" href="#overview">Specification</a>
+  <div class="subnav">
+    <a href="#overview">Overview</a>
+    <a href="#conformance">Conformance</a>
+    <a href="#endpoints">Endpoints</a>
+    <a href="#manifests">Models and manifests</a>
+    <a href="#operations">Operations</a>
+    <a href="#core-vocabulary">Core parameter vocabulary</a>
+    <a href="#prompts">Prompts</a>
+    <a href="#media-values">Media values</a>
+    <a href="#creating">Creating a generation</a>
+    <a href="#errors">Errors</a>
+    <a href="#resource">The generation resource</a>
+    <a href="#events">Events and streaming</a>
+    <a href="#adapters">Adapters</a>
+    <a href="#profiles">Client profiles</a>
+    <a href="#extensibility">Extensibility</a>
+    <a href="#out-of-scope">Out of scope</a>
+    <a href="#example">End-to-end example</a>
+  </div>
+  <a class="doc-link" href="#api">API reference</a>
+  <div class="subnav">
+    <a href="#api-models">Models</a>
+    <a href="#api-create">Create a generation</a>
+    <a href="#api-generation">Get, cancel, delete</a>
+    <a href="#api-events">Events</a>
+    <a href="#api-stream">Output stream</a>
+    <a href="#api-uploads">Uploads</a>
+    <a href="#api-schemas">Schemas</a>
+  </div>
+</nav>
+<main><div class="prose">
+
+<h1>Generative Media Spec</h1>
+<p class="subtitle">An open HTTP API specification for serving media generation models.</p>
+<div class="badges">
+  <span class="badge yellow">Draft</span>
+  <span class="badge">gms/0.1</span>
+</div>
+
+<h2 id="overview">Overview</h2>
+<p>The Generative Media Spec (GMS) is an open HTTP API for serving image, video, and audio generation models. Any GMS client works with any GMS server, and a model exposes the same interface everywhere it is hosted. Everything follows one loop: discover what a model can do, generate, follow along while it runs, and build on the results. This section walks through the loop once; the rest of the specification pins each piece.</p>
+
+<h3>1. Discover what a model can do</h3>
+<p>Every model is described by a <strong>manifest</strong>, a machine-readable description of its operations, inputs, parameters, and presets. The manifest travels with the model, so the same model reads the same on every server. Here is what discovery actually returns for a text-to-image model:</p>
+<pre><code>GET /v1/models/black-forest-labs/flux.2
+
+{
+  <span class="k">"spec"</span>: <span class="s">"gms/0.1"</span>,
+  <span class="k">"canonical"</span>: { <span class="k">"source"</span>: <span class="s">"hf:black-forest-labs/FLUX.2/gms.json"</span>, <span class="k">"hash"</span>: <span class="s">"sha256:…"</span> },
+  <span class="k">"manifest"</span>: {
+    <span class="k">"id"</span>: <span class="s">"black-forest-labs/flux.2"</span>,
+    <span class="k">"modalities"</span>: { <span class="k">"out"</span>: [<span class="s">"image"</span>] },
+    <span class="k">"operations"</span>: {
+      <span class="k">"text_to_image"</span>: {
+        <span class="k">"inputs"</span>:  { <span class="k">"prompt"</span>: { <span class="k">"type"</span>: <span class="s">"prompt"</span>, <span class="k">"required"</span>: true } },
+        <span class="k">"outputs"</span>: { <span class="k">"image"</span>: { <span class="k">"type"</span>: <span class="s">"image"</span> } },
+        <span class="k">"params"</span>: {
+          <span class="k">"core"</span>: {
+            <span class="k">"width"</span>:  { <span class="k">"default"</span>: 1024, <span class="k">"multiple_of"</span>: 16, <span class="k">"min"</span>: 256, <span class="k">"max"</span>: 2048 },
+            <span class="k">"height"</span>: { <span class="k">"default"</span>: 1024, <span class="k">"multiple_of"</span>: 16, <span class="k">"min"</span>: 256, <span class="k">"max"</span>: 2048 },
+            <span class="k">"steps"</span>:  { <span class="k">"default"</span>: 50, <span class="k">"min"</span>: 1, <span class="k">"max"</span>: 100 },
+            <span class="k">"guidance_scale"</span>: { <span class="k">"kind"</span>: <span class="s">"distilled"</span>, <span class="k">"default"</span>: 4.0 },
+            <span class="k">"seed"</span>: {},
+            <span class="k">"count"</span>: { <span class="k">"default"</span>: 1, <span class="k">"max"</span>: 4 }
+          },
+          <span class="k">"custom"</span>: {
+            <span class="k">"caption_upsample_temperature"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"minimum"</span>: 0, <span class="k">"maximum"</span>: 1,
+              <span class="k">"description"</span>: <span class="s">"Temperature for the model's built-in prompt upsampler."</span> }
+          }
+        },
+        <span class="k">"presets"</span>: {
+          <span class="k">"default"</span>: {},
+          <span class="k">"fast"</span>: { <span class="k">"params"</span>: { <span class="k">"steps"</span>: 28 } },
+          <span class="k">"quality"</span>: { <span class="k">"params"</span>: { <span class="k">"steps"</span>: 50 } }
+        }
+      },
+      <span class="k">"image_to_image"</span>: {
+        <span class="k">"inputs"</span>: {
+          <span class="k">"prompt"</span>: { <span class="k">"type"</span>: <span class="s">"prompt"</span>, <span class="k">"required"</span>: true },
+          <span class="k">"image"</span>: { <span class="k">"type"</span>: <span class="s">"image"</span>, <span class="k">"required"</span>: true, <span class="k">"multiple"</span>: { <span class="k">"max"</span>: 10 },
+            <span class="k">"description"</span>: <span class="s">"Reference images that guide generation."</span> }
+        },
+        <span class="k">"outputs"</span>: { <span class="k">"image"</span>: { <span class="k">"type"</span>: <span class="s">"image"</span> } },
+        <span class="k">"params"</span>: { <span class="c">…same as text_to_image…</span> },
+        <span class="k">"presets"</span>: { <span class="c">…same as text_to_image…</span> }
+      }
+    },
+    <span class="k">"adapters"</span>: { <span class="k">"lora"</span>: { <span class="k">"targets"</span>: [<span class="s">"transformer"</span>] } }
+  },
+  <span class="k">"server"</span>: {
+    <span class="k">"operations"</span>: [<span class="s">"text_to_image"</span>, <span class="s">"image_to_image"</span>],
+    <span class="k">"capabilities"</span>: [<span class="s">"sse_progress"</span>, <span class="s">"previews"</span>, <span class="s">"wait"</span>, <span class="s">"adapters"</span>],
+    <span class="k">"adapters"</span>: { <span class="k">"max"</span>: 4, <span class="k">"sources"</span>: [<span class="s">"hf"</span>, <span class="s">"https"</span>] }
+  }
+}</code></pre>
+<p>From this response, a client can render a complete interface (two generation modes, a prompt box, an image input that accepts up to 10 references, sliders with the correct ranges and defaults) and validate requests before sending them. A server that doesn't handle image inputs hosts <code>text_to_image</code> alone and lists only that under <code>server.operations</code>.</p>
+
+<h3>2. Generate</h3>
+<p>One request creates one <strong>generation</strong>. The minimal request is a model, an operation, and a prompt; everything else has defaults:</p>
+<pre><code>POST /v1/generations
+{
+  <span class="k">"model"</span>: <span class="s">"black-forest-labs/flux.2"</span>,
+  <span class="k">"operation"</span>: <span class="s">"text_to_image"</span>,
+  <span class="k">"inputs"</span>: { <span class="k">"prompt"</span>: <span class="s">"a lighthouse at dusk, long exposure"</span> }
+}</code></pre>
+<p>Add media inputs, parameters, and LoRAs to the same request shape as you need them:</p>
+<pre><code>{
+  <span class="k">"model"</span>: <span class="s">"black-forest-labs/flux.2"</span>,
+  <span class="k">"operation"</span>: <span class="s">"image_to_image"</span>,
+  <span class="k">"preset"</span>: <span class="s">"fast"</span>,
+  <span class="k">"inputs"</span>: {
+    <span class="k">"prompt"</span>: <span class="s">"a lighthouse at dusk, long exposure"</span>,
+    <span class="k">"image"</span>: [ { <span class="k">"url"</span>: <span class="s">"https://…/style.png"</span> } ]
+  },
+  <span class="k">"params"</span>: { <span class="k">"width"</span>: 1536, <span class="k">"height"</span>: 1024, <span class="k">"seed"</span>: 42 },
+  <span class="k">"adapters"</span>: [ { <span class="k">"ref"</span>: <span class="s">"hf:someone/lighthouse-lora"</span>, <span class="k">"scale"</span>: 0.8 } ]
+}</code></pre>
+<p>Validation is strict: a parameter the model doesn't accept is rejected with a pointer to the offending field, never silently ignored.</p>
+
+<h3>3. Follow along</h3>
+<p>A generation starts as <code>queued</code>, moves to <code>generating</code>, and completes on its own. Poll it, or subscribe to its event stream:</p>
+<pre><code>GET /v1/generations/gen_31ab/events
+
+event: progress   <span class="c">→ stage and step numbers for progress bars</span>
+event: preview    <span class="c">→ disposable in-progress frames</span>
+event: complete   <span class="c">→ the finished generation</span></code></pre>
+<p>On models that decode incrementally, <code>…/outputs/video/stream</code> is a growing file that any <code>&lt;video&gt;</code> element can play while the model is still generating.</p>
+
+<h3>4. Read the results</h3>
+<p>The completed generation carries its named outputs plus a <code>resolved</code> block reporting what <em>actually</em> ran: the seeds used, values the server snapped or chose, effective parameters, and the exact model version. Any generation can be reproduced from it:</p>
+<pre><code>{
+  <span class="k">"status"</span>: <span class="s">"complete"</span>,
+  <span class="k">"outputs"</span>:  { <span class="k">"image"</span>: [ { <span class="k">"url"</span>: <span class="s">"…/out.png"</span>, <span class="k">"width"</span>: 1536, <span class="k">"height"</span>: 1024 } ] },
+  <span class="k">"resolved"</span>: {
+    <span class="k">"params"</span>: { <span class="k">"steps"</span>: 28, <span class="c">…</span> },
+    <span class="k">"samples"</span>: [ { <span class="k">"seed"</span>: 42 } ],
+    <span class="k">"model_version"</span>: <span class="s">"sha256:…"</span>
+  }
+}</code></pre>
+
+<h3>5. Build on previous generations</h3>
+<p>Any media input can reference an earlier generation's output instead of re-uploading it, optionally selecting a window in time or space. This covers retakes, repainting a section, extending a track, remixing a video, and chaining clips:</p>
+<pre><code>{
+  <span class="k">"operation"</span>: <span class="s">"repaint"</span>,
+  <span class="k">"inputs"</span>: {
+    <span class="k">"source"</span>: { <span class="k">"generation"</span>: <span class="s">"gen_9f2c"</span>, <span class="k">"output"</span>: <span class="s">"audio"</span>,
+                 <span class="k">"window"</span>: { <span class="k">"start"</span>: 43.0, <span class="k">"end"</span>: 58.0 } },
+    <span class="k">"caption"</span>: <span class="s">"drop the drums, keep the pad"</span>
+  }
+}</code></pre>
+
+<h3>Properties</h3>
+<div class="table-wrap"><table>
+  <tr><th>Property</th><th>How</th></tr>
+  <tr><td>Portable across providers</td><td>The endpoints, lifecycle, media IO, and events are identical on every server. See <a href="#endpoints">Endpoints</a>.</td></tr>
+  <tr><td>Same model, same interface</td><td>Published manifests are served verbatim and hash-verifiable on every host. See <a href="#manifests">Manifests</a>.</td></tr>
+  <tr><td>Consistent parameter semantics</td><td>A ten-name core vocabulary with pinned meanings; everything model-specific is schema-described under <code>custom</code>. See <a href="#core-vocabulary">Core vocabulary</a>.</td></tr>
+  <tr><td>Simple clients work everywhere</td><td>The Core profile (well-known operations, canonical inputs, reserved presets) is portable across servers without reading manifests. See <a href="#profiles">Profiles</a>.</td></tr>
+  <tr><td>Rich clients without per-model code</td><td>Full-profile clients render controls from manifest schemas, so new models work without client updates. See <a href="#profiles">Profiles</a>.</td></tr>
+  <tr><td>Multi-modal inputs and outputs</td><td>Named, typed inputs and outputs: joint video+audio, image layers, multi-reference inputs. See <a href="#io">Inputs and outputs</a>.</td></tr>
+</table></div>
+
+<h2 id="conformance">Conformance</h2>
+<p>The key words MUST, MUST NOT, SHOULD, and MAY are to be interpreted as described in RFC 2119. The specification is versioned as <code>gms/MAJOR.MINOR</code>; servers declare the version they implement in every discovery response under <code>spec</code>.</p>
+<p>A conforming server MUST implement: model listing, model discovery, generation create, generation get, cancel, and delete. Everything else is capability-gated and advertised under <code>server.capabilities</code>: <code>sse_progress</code> (the events endpoint), <code>previews</code>, <code>progressive_output</code> (the output stream endpoint), <code>presigned_upload</code> (the uploads endpoint), <code>wait</code> (synchronous waiting on create), and <code>adapters</code> (applying LoRAs and embeddings). Clients conform to one of two <a href="#profiles">profiles</a>.</p>
+
+<h2 id="endpoints">Endpoints</h2>
+<div class="table-wrap"><table>
+  <tr><th>Endpoint</th><th>Required</th><th>Description</th></tr>
+  <tr><td><code>GET /v1/models</code></td><td>Yes</td><td>Lists served models: id, output modalities, hosted operation names.</td></tr>
+  <tr><td><code>GET /v1/models/{id}</code></td><td>Yes</td><td>Returns the model's discovery document (manifest + server overlay). Model ids may contain <code>/</code>; servers MUST accept the id URL-encoded and SHOULD also match it as a greedy path.</td></tr>
+  <tr><td><code>POST /v1/generations</code></td><td>Yes</td><td>Creates a generation; returns <code>201</code> with the resource in a pending state. With <code>Prefer: wait=&lt;seconds&gt;</code> (capability <code>wait</code>), the server MAY hold the connection up to the bound and return the resource in whatever state it has reached.</td></tr>
+  <tr><td><code>GET /v1/generations/{id}</code></td><td>Yes</td><td>Returns the generation resource: status, progress, resolved parameters, and outputs when complete.</td></tr>
+  <tr><td><code>POST /v1/generations/{id}/cancel</code></td><td>Yes</td><td>Cancels a running generation. Idempotent; canceling a finished generation is a no-op that returns the resource.</td></tr>
+  <tr><td><code>DELETE /v1/generations/{id}</code></td><td>Yes</td><td>Deletes the generation and its stored artifacts.</td></tr>
+  <tr><td><code>GET /v1/generations/{id}/events</code></td><td><code>sse_progress</code></td><td>Server-sent events for the generation. Resumable with <code>Last-Event-ID</code>.</td></tr>
+  <tr><td><code>GET /v1/generations/{id}/outputs/{name}/stream</code></td><td><code>progressive_output</code></td><td>Progressive byte stream of a streamable output.</td></tr>
+  <tr><td><code>POST /v1/uploads</code></td><td><code>presigned_upload</code></td><td>Requests a presigned upload for large inputs.</td></tr>
+</table></div>
+
+<h2 id="manifests">Models and manifests</h2>
+<p>A manifest is the complete machine-readable description of one model: its operations, inputs, outputs, parameters, presets, stages, and adapter support. Clients build interfaces, validation, and SDK bindings from it.</p>
+<p>A manifest describes the model and travels with it: canonically, a <code>gms.json</code> file published in the model repository. The discovery response keeps the model description and the server's own details separate:</p>
+<ul>
+  <li><code>manifest</code> — the model's manifest. When the model publishes one, servers SHOULD serve it verbatim, so the model reads the same on every host. A server MAY serve its own manifest instead (for a model that publishes none, or where it chooses to diverge); it is then not canonical.</li>
+  <li><code>canonical</code> — the source URI and content hash of a published manifest that the served <code>manifest</code> reproduces byte-for-byte. Verification is a hash comparison; a missing <code>canonical</code>, or a mismatched hash, tells clients the manifest is server-authored.</li>
+  <li><code>server</code> — the server overlay: <code>operations</code> (the subset of manifest operations this server hosts), <code>capabilities</code>, optional <code>limits</code> (restrictions; see below), optional <code>presets</code> (additional server presets), and optional <code>adapters</code> (the server's adapter limits; see <a href="#adapters">Adapters</a>).</li>
+</ul>
+<p><code>limits</code> lets a server serve less than the manifest describes, in two forms: tightening a parameter's constraints (merged by intersection), and disabling an <em>optional</em> input with <code>false</code> (for example <code>"inputs": {"last_image": false}</code> on a video operation whose last-frame conditioning is optional). A required input cannot be disabled; a server that cannot satisfy an operation's required inputs does not host that operation. A request supplying a value for a disabled input fails with code <code>disabled_input</code>.</p>
+<p>Here is the shape of a discovery response, from a server that hosts one of the model's operations and caps duration:</p>
+<pre><code>{
+  <span class="k">"spec"</span>: <span class="s">"gms/0.1"</span>,
+  <span class="k">"canonical"</span>: { <span class="k">"source"</span>: <span class="s">"hf:lightricks/LTX-2.5/gms.json"</span>, <span class="k">"hash"</span>: <span class="s">"sha256:…"</span> },
+  <span class="k">"manifest"</span>: { <span class="c">…verbatim gms.json…</span> },
+  <span class="k">"server"</span>: {
+    <span class="k">"operations"</span>: [<span class="s">"image_to_video"</span>],
+    <span class="k">"limits"</span>: { <span class="k">"image_to_video"</span>: { <span class="k">"duration"</span>: { <span class="k">"max"</span>: 10 } } },
+    <span class="k">"capabilities"</span>: [<span class="s">"sse_progress"</span>, <span class="s">"previews"</span>, <span class="s">"progressive_output"</span>, <span class="s">"wait"</span>]
+  }
+}</code></pre>
+<p>The response shape is the same in every case. A server that authors the manifest itself — for a model that publishes none, or built from scratch — fills the <code>manifest</code> object with its own description, omits <code>canonical</code>, and keeps operational facts in the <code>server</code> overlay. Whatever the manifest's source, everything downstream is identical: clients parse one shape, learn the full interface from discovery, and the serving side stays decoupled from the front end.</p>
+
+<h2 id="operations">Operations</h2>
+<p>A model exposes one or more <strong>operations</strong>: named, independently described invocation modes. Operation names come from the well-known registry below; publishers MAY add custom names alongside them. Each well-known name carries canonical inputs and outputs that Core-profile clients can rely on without reading the manifest:</p>
+<div class="table-wrap"><table>
+  <tr><th>Operation</th><th>Canonical inputs</th><th>Canonical outputs</th></tr>
+  <tr><td><code>text_to_image</code></td><td><code>prompt</code></td><td><code>image</code></td></tr>
+  <tr><td><code>image_to_image</code></td><td><code>prompt</code>, <code>image</code></td><td><code>image</code></td></tr>
+  <tr><td><code>edit</code></td><td><code>prompt</code>, <code>image</code> (may accept several)</td><td><code>image</code></td></tr>
+  <tr><td><code>inpaint</code></td><td><code>prompt</code>, <code>image</code>, <code>mask</code></td><td><code>image</code></td></tr>
+  <tr><td><code>upscale</code></td><td><code>image</code></td><td><code>image</code></td></tr>
+  <tr><td><code>text_to_video</code></td><td><code>prompt</code></td><td><code>video</code></td></tr>
+  <tr><td><code>image_to_video</code></td><td><code>prompt</code>, <code>image</code></td><td><code>video</code></td></tr>
+  <tr><td><code>text_to_music</code></td><td><code>prompt</code> (style/caption; models MAY add <code>lyrics</code>)</td><td><code>audio</code></td></tr>
+  <tr><td><code>text_to_speech</code></td><td><code>text</code></td><td><code>audio</code></td></tr>
+  <tr><td><code>repaint</code></td><td><code>prompt</code>, <code>source</code> (audio or video, windowed)</td><td>same modality as <code>source</code></td></tr>
+</table></div>
+<p>This registry is closed for <code>gms/0.1</code>; new well-known names are added by specification revision.</p>
+
+<h3 id="io">Inputs and outputs</h3>
+<p>An operation declares its inputs and outputs as two named, typed maps: <code>inputs</code> and <code>outputs</code>. The types are <code>image</code>, <code>video</code>, <code>audio</code>, <code>mask</code>, <code>prompt</code>, and <code>text</code>. Each entry declares:</p>
+<ul>
+  <li><code>required</code> — whether a value must be supplied;</li>
+  <li><code>multiple</code> — <code>{max, ordered}</code> for list-valued inputs; <code>ordered: true</code> means item order is significant;</li>
+  <li><code>item_metadata</code> — parameter schemas for per-item metadata (for example <code>fps</code> or <code>sample_rate</code> on reference media);</li>
+  <li><code>active_when</code> — a condition under which the input is honored (see <a href="#conditions">Conditional validity</a>);</li>
+  <li><code>window_out_of_bounds</code> — on an input that accepts generation references: whether a reference window may extend beyond the source bounds (extension);</li>
+  <li>on outputs: <code>streamable</code> — <code>{media_type}</code>, meaning the output supports <a href="#events">progressive output</a>.</li>
+</ul>
+<p>Control conditioning is a list-valued input of <code>{image, mode?, scale, start?, end?}</code> objects, where <code>start</code>/<code>end</code> are fractions of the denoising schedule. A model that generates video and audio jointly SHOULD declare a <code>video</code> output that already contains the audio track, and MAY additionally declare a separate <code>audio</code> output; there is no protocol-level muxing.</p>
+
+<h3 id="parameters">Parameters</h3>
+<p>Operation parameters are split into two namespaces:</p>
+<ul>
+  <li><code>params.core</code> — parameters drawn from the <a href="#core-vocabulary">core vocabulary</a>, with per-model constraints: <code>min</code>, <code>max</code>, <code>multiple_of</code>, <code>enum</code>, <code>default</code>, <code>lattice</code>, and <code>auto</code>.</li>
+  <li><code>params.custom</code> — model-specific parameters, described in the <strong>GMS parameter schema dialect</strong>: a closed, renderable subset of JSON Schema. Allowed: <code>type</code> of <code>number</code>, <code>integer</code>, <code>boolean</code>, or <code>string</code>; <code>minimum</code>, <code>maximum</code>, <code>multipleOf</code>, <code>enum</code>, <code>default</code>, <code>description</code>; arrays of those scalar types with <code>maxItems</code>; objects one flat level deep. Not allowed: <code>$ref</code>, <code>oneOf</code>/<code>anyOf</code>/<code>allOf</code>/<code>not</code>, conditionals, pattern properties. This keeps every declared parameter renderable as a UI control.</li>
+</ul>
+<p>A manifest MUST NOT redefine the meaning of a core name or declare a custom parameter semantically equivalent to one.</p>
+
+<h3 id="guidance-kind">Guidance semantics</h3>
+<p>A <code>guidance_scale</code> declaration MUST carry <code>kind</code>: <code>cfg</code> (classifier-free guidance over a negative condition) or <code>distilled</code> (an embedded guidance conditioning signal); guidance-distilled models that expose no scale simply omit the parameter. A model with both mechanisms declares the CFG scale as <code>guidance_scale</code> and the embedded signal as a custom parameter.</p>
+<div class="warning"><p>Don't infer guidance semantics from the parameter name. The same value that sharpens one model does nothing on another; read <code>kind</code> and label your controls from it.</p></div>
+
+<h3 id="conditions">Conditional validity</h3>
+<p><code>active_when</code> marks an input or parameter that is only honored under a condition on another parameter: for example, a negative prompt that only applies while <code>guidance_scale &gt; 1</code>. The condition language is deliberately small: comparisons on a single parameter (<code>eq</code>, <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>) and an <code>all</code> list. Servers MUST reject a request that supplies a value for an inactive input or parameter.</p>
+
+<h3 id="lattices">Value lattices</h3>
+<p>Dimension and length constraints are declared in the manifest. A <code>lattice</code> declares the valid grid (for example <code>{"frames": "8k+1", "fps": 24}</code>) and a <code>snap</code> policy: <code>nearest</code> (the default), <code>up</code>, or <code>reject</code>. When a server snaps a value, the value actually used MUST be reported in the generation's <code>resolved</code> block. <code>duration</code> MAY declare <code>auto: true</code>, meaning the model chooses a length when the parameter is omitted.</p>
+
+<h3 id="presets">Presets</h3>
+<p>A preset is a named bundle of parameter values defined in the manifest: core parameters flat under <code>params</code>, custom parameters nested under <code>params.custom</code>. Three preset names are reserved and MUST be mapped by every operation: <code>default</code>, <code>fast</code>, and <code>quality</code>. Request precedence is: operation defaults, then the selected preset, then explicit parameters.</p>
+
+<h3 id="stages">Stages</h3>
+<p>An operation MAY declare its internal stages: <code>{id, kind}</code> with <code>kind</code> from the closed registry <code>prompt_rewrite</code>, <code>denoise</code>, <code>upsample</code>, <code>decode</code>, <code>safety</code>. Stages structure progress events and make auxiliary steps visible. Whether a stage runs is controlled by ordinary parameters, typically a custom boolean. Which stages ran MUST be reported in <code>resolved.stages</code>; when a <code>prompt_rewrite</code> stage runs, the rewritten text MUST be included there.</p>
+
+<h2 id="core-vocabulary">Core parameter vocabulary</h2>
+<p>Ten names that carry the same meaning in every manifest. A model uses the subset that applies to it. The vocabulary is intentionally small: expert parameters such as sigma schedules, timestep shifts, scheduler selection, and guidance windows belong in <code>params.custom</code> or in presets, and recurring custom parameters are promoted into the vocabulary over time (see <a href="#extensibility">Extensibility</a>).</p>
+<div class="table-wrap"><table>
+  <tr><th>Parameter</th><th>Type</th><th>Meaning</th></tr>
+  <tr><td><code>seed</code></td><td>integer</td><td>Deterministic for an identical request and model version. If omitted, the server picks one and reports it in <code>resolved</code>.</td></tr>
+  <tr><td><code>steps</code></td><td>integer</td><td>Denoising steps of the primary stage.</td></tr>
+  <tr><td><code>guidance_scale</code></td><td>number</td><td>Primary guidance strength; semantics per the declared <code>kind</code>.</td></tr>
+  <tr><td><code>width</code>, <code>height</code></td><td>integer</td><td>Requested output pixels, subject to declared constraints.</td></tr>
+  <tr><td><code>aspect_ratio</code></td><td>string</td><td>Alternative to width/height for bucket-constrained models (<code>"16:9"</code>).</td></tr>
+  <tr><td><code>duration</code></td><td>number</td><td>Requested length in seconds. The server maps it to frames or tokens per the declared lattice.</td></tr>
+  <tr><td><code>fps</code></td><td>number</td><td>Settable only where the manifest declares it; otherwise informational in <code>resolved</code>.</td></tr>
+  <tr><td><code>count</code></td><td>integer</td><td>Number of independent samples.</td></tr>
+  <tr><td><code>strength</code></td><td>number 0–1</td><td>Partial-schedule denoise from a source input (image-to-image, inpainting, upscale passes).</td></tr>
+</table></div>
+<p>Output encoding (format, container, compression) belongs in the request's <code>encoding</code> object; the <code>output_</code> prefix is reserved.</p>
+
+<h2 id="prompts">Prompts</h2>
+<p>A <code>prompt</code> input accepts a string or an array of weighted parts:</p>
+<pre><code>[
+  { <span class="k">"text"</span>: <span class="s">"a cat in a hat"</span> },
+  { <span class="k">"text"</span>: <span class="s">"studio lighting, 85mm"</span>, <span class="k">"weight"</span>: 1.3 }
+]</code></pre>
+<p><code>weight</code> is a per-part emphasis multiplier, as a structured number; the <code>(word:1.2)</code> string microsyntax is not part of the wire format. A manifest whose prompts support weights declares <code>weight_interpretation</code> as one of two defined values: <code>embedding_scale</code> (weights scale the part's embedding vectors directly; the default) or <code>normalized</code> (weights are renormalized against the unweighted mean). Clients that offer weighting syntax compile it to parts.</p>
+<p>Distinct text conditioning channels are distinct inputs. A music model declares <code>caption</code> and <code>lyrics</code> as separate inputs; a model with multiple text encoders declares one prompt input per channel, with fallbacks. A negative prompt is a <code>prompt</code> input like any other, typically gated with <code>active_when</code>.</p>
+
+<h2 id="media-values">Media values</h2>
+<p>Every media input accepts exactly four forms, on every endpoint. There are no multipart bodies.</p>
+<div class="table-wrap"><table>
+  <tr><th>Form</th><th>Shape</th></tr>
+  <tr><td>URL</td><td><code>{"url": "https://…"}</code></td></tr>
+  <tr><td>Inline</td><td><code>{"b64": "…", "media_type": "image/png"}</code></td></tr>
+  <tr><td>Upload</td><td><code>{"upload_id": "…"}</code> from <code>POST /v1/uploads</code></td></tr>
+  <tr><td>Generation reference</td><td><code>{"generation": "gen_…", "output": "&lt;name&gt;", "window": …}</code></td></tr>
+</table></div>
+<p>A <strong>generation reference</strong> uses a previous generation's output as an input without re-uploading it. References are scoped to the same server. A reference MUST remain valid until the referenced generation is deleted or its artifacts expire; a request naming an unavailable reference fails with <code>410</code> and code <code>reference_unavailable</code>. The optional <code>window</code> selects a portion: <code>{start, end}</code> in seconds for time-based media, or <code>{bbox}</code> / a mask for spatial regions. A window MAY extend beyond the source bounds only on inputs that declare <code>window_out_of_bounds: true</code>. Servers SHOULD reuse cached intermediates for their own generations when the reference permits it.</p>
+<p>Outputs are typed URLs with declared <code>media_type</code>, intrinsic dimensions, and an <code>expires_at</code> timestamp.</p>
+
+<h2 id="creating">Creating a generation</h2>
+<pre><code>POST /v1/generations
+{
+  <span class="k">"model"</span>: <span class="s">"lightricks/ltx-2.5"</span>,
+  <span class="k">"operation"</span>: <span class="s">"image_to_video"</span>,
+  <span class="k">"preset"</span>: <span class="s">"fast"</span>,
+  <span class="k">"inputs"</span>: {
+    <span class="k">"prompt"</span>: <span class="s">"aurora over a fjord, camera slowly rising"</span>,
+    <span class="k">"image"</span>: { <span class="k">"url"</span>: <span class="s">"https://…/keyframe.png"</span> }
+  },
+  <span class="k">"params"</span>: { <span class="k">"duration"</span>: 8, <span class="k">"seed"</span>: 42, <span class="k">"custom"</span>: { <span class="k">"video_decoder"</span>: <span class="s">"conv"</span> } },
+  <span class="k">"adapters"</span>: [ { <span class="k">"ref"</span>: <span class="s">"hf:someone/detail-lora"</span>, <span class="k">"scale"</span>: 0.8 } ],
+  <span class="k">"encoding"</span>: { <span class="k">"video"</span>: { <span class="k">"container"</span>: <span class="s">"mp4"</span> } }
+}</code></pre>
+<p>A minimal request is <code>model</code>, <code>operation</code>, and a string prompt; every other field has defaults. Parameter precedence is operation defaults → preset → explicit values.</p>
+<div class="tip"><p>Start with just a model, an operation, and a prompt. Presets carry the recipes; add explicit parameters only when you want to override them.</p></div>
+<p>Validation is strict. Servers MUST reject requests containing parameters the operation does not declare, values for inactive inputs or parameters, off-lattice values under <code>snap: reject</code>, or values failing the declared schemas, using the <a href="#errors">error envelope</a>. Servers MUST NOT silently drop or ignore any supplied parameter. Numeric core values that miss a lattice under the default <code>snap: nearest</code> are snapped and reported in <code>resolved</code>; no error is returned.</p>
+
+<h2 id="errors">Errors</h2>
+<p>Every error response uses one envelope:</p>
+<pre><code>422 Unprocessable Entity
+{
+  <span class="k">"error"</span>: {
+    <span class="k">"code"</span>: <span class="s">"out_of_range"</span>,
+    <span class="k">"message"</span>: <span class="s">"width must be between 256 and 2048"</span>,
+    <span class="k">"pointer"</span>: <span class="s">"/params/width"</span>
+  }
+}</code></pre>
+<p><code>pointer</code> is a JSON Pointer into the request body. <code>code</code> will be one of the following values:</p>
+<div class="table-wrap"><table>
+  <tr><th>Code</th><th>HTTP</th><th>Meaning</th></tr>
+  <tr><td><code>invalid_request</code></td><td>400/422</td><td>Malformed body or wrong types.</td></tr>
+  <tr><td><code>unknown_parameter</code></td><td>422</td><td>A parameter the operation does not declare.</td></tr>
+  <tr><td><code>inactive_parameter</code></td><td>422</td><td>A value supplied for an input or parameter whose <code>active_when</code> is not met.</td></tr>
+  <tr><td><code>out_of_range</code></td><td>422</td><td>A value outside its declared constraints.</td></tr>
+  <tr><td><code>off_lattice</code></td><td>422</td><td>A value off the declared lattice under <code>snap: reject</code>.</td></tr>
+  <tr><td><code>missing_input</code></td><td>422</td><td>A required input has no value.</td></tr>
+  <tr><td><code>unsupported_operation</code></td><td>422</td><td>The operation is not in the server's hosted set.</td></tr>
+  <tr><td><code>disabled_input</code></td><td>422</td><td>A value supplied for an optional input this server has disabled.</td></tr>
+  <tr><td><code>model_not_found</code></td><td>404</td><td>Unknown model id.</td></tr>
+  <tr><td><code>not_found</code></td><td>404</td><td>Unknown generation or upload id.</td></tr>
+  <tr><td><code>reference_unavailable</code></td><td>410</td><td>A generation reference whose source is deleted or expired.</td></tr>
+  <tr><td><code>capability_required</code></td><td>501</td><td>An endpoint or feature the server does not advertise.</td></tr>
+  <tr><td><code>internal</code></td><td>5xx</td><td>Server failure.</td></tr>
+</table></div>
+
+<h2 id="resource">The generation resource</h2>
+<p>A generation moves through <code>queued → generating → complete</code>, or ends <code>failed</code> or <code>canceled</code>. Every output's value is an <strong>array</strong> of artifacts (length 1 in the common case, length <code>count</code> otherwise), index-aligned across outputs. The completed resource carries the outputs and a <code>resolved</code> block reporting what actually ran:</p>
+<pre><code>{
+  <span class="k">"id"</span>: <span class="s">"gen_31ab"</span>, <span class="k">"status"</span>: <span class="s">"complete"</span>,
+  <span class="k">"outputs"</span>: {
+    <span class="k">"video"</span>: [ { <span class="k">"url"</span>: <span class="s">"…/out.mp4"</span>, <span class="k">"media_type"</span>: <span class="s">"video/mp4"</span>,
+                 <span class="k">"width"</span>: 768, <span class="k">"height"</span>: 512, <span class="k">"duration"</span>: 8.33, <span class="k">"fps"</span>: 24,
+                 <span class="k">"expires_at"</span>: <span class="s">"…"</span> } ]
+  },
+  <span class="k">"resolved"</span>: {
+    <span class="k">"params"</span>: { <span class="k">"duration"</span>: 8.33, <span class="k">"steps"</span>: 8, <span class="c">…</span> },
+    <span class="k">"samples"</span>: [ { <span class="k">"seed"</span>: 42 } ],
+    <span class="k">"stages"</span>: [ { <span class="k">"id"</span>: <span class="s">"prompt_enhance"</span>, <span class="k">"ran"</span>: false } ],
+    <span class="k">"model_version"</span>: <span class="s">"sha256:…"</span>
+  },
+  <span class="k">"usage"</span>: { <span class="k">"compute_seconds"</span>: 41.2 }
+}</code></pre>
+<p><code>resolved</code> has exactly one location per value: every effective parameter, including values the server snapped or chose, lives under <code>resolved.params</code>; per-sample values (the seed of each of the <code>count</code> samples) live under <code>resolved.samples</code>, index-aligned with the output arrays; <code>resolved.stages</code> reports which declared stages ran, including rewritten prompt text where applicable; <code>model_version</code> is content-addressed.</p>
+
+<h2 id="events">Events and streaming</h2>
+<p><code>GET /v1/generations/{id}/events</code> (capability <code>sse_progress</code>) emits typed server-sent events:</p>
+<div class="table-wrap"><table>
+  <tr><th>Event</th><th>Meaning</th></tr>
+  <tr><td><code>state</code></td><td>Lifecycle transition.</td></tr>
+  <tr><td><code>progress</code></td><td><code>{stage, stage_index, step, fraction}</code> — per-stage step progress.</td></tr>
+  <tr><td><code>preview</code></td><td>A disposable glimpse of work in progress (for example an intermediate denoising frame). Previews are superseded by later events. Capability <code>previews</code>.</td></tr>
+  <tr><td><code>complete</code></td><td>The full generation resource.</td></tr>
+</table></div>
+<p>Event ids are ordered per generation and streams honor <code>Last-Event-ID</code>: on reconnect, the server MUST replay missed <code>state</code> and <code>complete</code> events; <code>progress</code> and <code>preview</code> events MAY be elided.</p>
+<p><strong>Progressive output.</strong> Under capability <code>progressive_output</code>, an output declared <code>streamable</code> exposes <code>…/outputs/{port}/stream</code>: an append-only byte stream of the encoded output (a fragmented MP4, a growing WAV) written as the model decodes. A server MUST NOT write bytes it would later retract, and the completed stream MUST be identical in content to the final output artifact.</p>
+<div class="tip"><p>If all you need is playback, skip events entirely: point a <code>&lt;video&gt;</code> or <code>&lt;audio&gt;</code> element at the stream URL and it plays while the model generates.</p></div>
+<p>Bidirectional realtime interaction is out of scope; see <a href="#out-of-scope">Out of scope</a>.</p>
+
+<h2 id="adapters">Adapters</h2>
+<p>The request-level <code>adapters</code> array applies LoRAs and embeddings:</p>
+<pre><code>{ <span class="k">"ref"</span>: <span class="s">"hf:org/name"</span>, <span class="k">"scale"</span>: 0.8,
+  <span class="k">"targets"</span>: { <span class="k">"text_encoder"</span>: 0.5 }, <span class="k">"kind"</span>: <span class="s">"lora"</span>, <span class="k">"trigger"</span>: <span class="s">"&lt;s0&gt;"</span> }</code></pre>
+<p><code>ref</code> is a URI (<code>hf:</code>, <code>https:</code>, or a provider-local id). <code>targets</code> carries per-component scales, including per-expert routing on mixture models (<code>transformer_high</code> / <code>transformer_low</code>). <code>kind: "embedding"</code> covers textual inversions, with <code>trigger</code> naming the token.</p>
+<p>Adapter support is split across the model/server boundary:</p>
+<ul>
+  <li>The <strong>manifest</strong> declares what is true of the model: which adapter kinds apply to it, and the valid <code>targets</code> (component names are model-specific).</li>
+  <li>The <strong>server</strong> declares whether it applies adapters at all — the <code>adapters</code> capability — plus its own limits in the overlay: <code>server.adapters</code> with <code>max</code> (how many per request) and <code>sources</code> (which ref schemes it fetches).</li>
+</ul>
+<p>A server MAY host an adapter-capable model without supporting adapters (for example, a compiled deployment with no weight swapping). A request carrying <code>adapters</code> to such a server fails with <code>capability_required</code>.</p>
+
+<h2 id="profiles">Client profiles</h2>
+<ul>
+  <li><strong>Core profile</strong> — a Core client reads only the model list (ids and hosted operations) and sends: a listed well-known operation, its canonical inputs (string prompts, media values), the reserved presets <code>default</code> / <code>fast</code> / <code>quality</code>, and optionally <code>seed</code> and <code>count</code>. Requests of this shape are portable across every server hosting the model. A Core client MAY also send other core parameters; those are subject to the model's declared constraints — under the default <code>snap: nearest</code> policy, numeric values snap to valid ones instead of erroring, and <code>resolved</code> reports what ran.</li>
+  <li><strong>Full profile</strong> — the client renders custom parameters, inputs, and presets from manifest schemas, supporting any compliant model without model-specific code.</li>
+</ul>
+<p>Servers implement one specification; profiles constrain only what clients rely on.</p>
+
+<h2 id="extensibility">Extensibility</h2>
+<ul>
+  <li><strong>Custom parameters</strong> live under <code>params.custom</code> in the GMS parameter schema dialect, validated by servers and rendered by Full-profile clients. They MUST NOT shadow core names.</li>
+  <li><strong>Custom operations, inputs, and outputs</strong> use free-form names beside the well-known registry; unrecognized entries still render by type.</li>
+  <li><strong>Vendor extensions</strong> use <code>x-</code>-prefixed keys for protocol behavior. Clients MUST ignore unrecognized extensions.</li>
+  <li><strong>Promotion</strong> — custom parameters that recur across independent manifests are promoted into the core vocabulary by specification revision, with prior names honored as aliases for a deprecation window.</li>
+</ul>
+
+<h2 id="out-of-scope">Out of scope</h2>
+<ul>
+  <li><strong>Workflow graphs.</strong> The specification describes single invocations. Chaining is client-side, via generation references.</li>
+  <li><strong>Training and fine-tuning.</strong></li>
+  <li><strong>Bidirectional realtime sessions</strong> (interactive world models, live avatars) — a companion specification sharing the manifest and the input/output vocabulary.</li>
+  <li><strong>A universal scheduler or guidance registry.</strong> Scheduler and sampler choices are model-specific custom parameters.</li>
+</ul>
+<p><strong>Deferred from this draft</strong> (considered, and intentionally left out until the core is proven): segment-level chunk events with replay, prompt regions and schedules, structured text-input microformats, latent and tensor input types, protocol-level muxing, webhooks, and a stage-toggling mechanism. Servers and models needing them today use custom parameters and vendor extensions.</p>
+
+<h2 id="example">End-to-end example</h2>
+<p>This example walks through the full API with LTX 2.5: an audiovisual model with joint video+audio output, a multi-stage pipeline, a frame lattice, model-chosen duration, and a distilled preset.</p>
+
+<h3>Discover</h3>
+<pre><code>GET /v1/models/lightricks/ltx-2.5
+
+{
+  <span class="k">"spec"</span>: <span class="s">"gms/0.1"</span>,
+  <span class="k">"canonical"</span>: { <span class="k">"source"</span>: <span class="s">"hf:lightricks/LTX-2.5/gms.json"</span>, <span class="k">"hash"</span>: <span class="s">"sha256:…"</span> },
+  <span class="k">"manifest"</span>: {
+    <span class="k">"id"</span>: <span class="s">"lightricks/ltx-2.5"</span>,
+    <span class="k">"modalities"</span>: { <span class="k">"out"</span>: [<span class="s">"video"</span>, <span class="s">"audio"</span>] },
+    <span class="k">"operations"</span>: {
+      <span class="k">"image_to_video"</span>: {
+        <span class="k">"inputs"</span>: {
+          <span class="k">"prompt"</span>: { <span class="k">"type"</span>: <span class="s">"prompt"</span>, <span class="k">"required"</span>: true },
+          <span class="k">"negative_prompt"</span>: { <span class="k">"type"</span>: <span class="s">"prompt"</span>,
+            <span class="k">"active_when"</span>: { <span class="k">"param"</span>: <span class="s">"guidance_scale"</span>, <span class="k">"gt"</span>: 1 } },
+          <span class="k">"image"</span>: { <span class="k">"type"</span>: <span class="s">"image"</span>, <span class="k">"required"</span>: true }
+        },
+        <span class="k">"outputs"</span>: {
+          <span class="k">"video"</span>: { <span class="k">"type"</span>: <span class="s">"video"</span>,
+            <span class="k">"description"</span>: <span class="s">"Includes the generated audio track."</span>,
+            <span class="k">"streamable"</span>: { <span class="k">"media_type"</span>: <span class="s">"video/mp4"</span> } },
+          <span class="k">"audio"</span>: { <span class="k">"type"</span>: <span class="s">"audio"</span> }
+        },
+        <span class="k">"params"</span>: {
+          <span class="k">"core"</span>: {
+            <span class="k">"width"</span>:  { <span class="k">"default"</span>: 768, <span class="k">"multiple_of"</span>: 64 },
+            <span class="k">"height"</span>: { <span class="k">"default"</span>: 512, <span class="k">"multiple_of"</span>: 64 },
+            <span class="k">"duration"</span>: { <span class="k">"min"</span>: 1, <span class="k">"max"</span>: 20, <span class="k">"auto"</span>: true,
+              <span class="k">"lattice"</span>: { <span class="k">"frames"</span>: <span class="s">"8k+1"</span>, <span class="k">"fps"</span>: 24, <span class="k">"snap"</span>: <span class="s">"nearest"</span> } },
+            <span class="k">"steps"</span>: { <span class="k">"default"</span>: 30 },
+            <span class="k">"guidance_scale"</span>: { <span class="k">"kind"</span>: <span class="s">"cfg"</span>, <span class="k">"default"</span>: 3.0 },
+            <span class="k">"seed"</span>: {}
+          },
+          <span class="k">"custom"</span>: {
+            <span class="k">"stg_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"default"</span>: 1.0,
+              <span class="k">"description"</span>: <span class="s">"Spatio-temporal guidance, applied independently of guidance_scale."</span> },
+            <span class="k">"audio_guidance_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"default"</span>: 7.0 },
+            <span class="k">"video_decoder"</span>: { <span class="k">"type"</span>: <span class="s">"string"</span>, <span class="k">"enum"</span>: [<span class="s">"conv"</span>, <span class="s">"diffusion"</span>], <span class="k">"default"</span>: <span class="s">"conv"</span> },
+            <span class="k">"enhance_prompt"</span>: { <span class="k">"type"</span>: <span class="s">"boolean"</span>, <span class="k">"default"</span>: false,
+              <span class="k">"description"</span>: <span class="s">"Run the prompt-enhancement stage before generating."</span> }
+          }
+        },
+        <span class="k">"presets"</span>: {
+          <span class="k">"distilled"</span>: {
+            <span class="k">"description"</span>: <span class="s">"8-step distilled recipe. One unguided pass per step."</span>,
+            <span class="k">"params"</span>: { <span class="k">"steps"</span>: 8, <span class="k">"guidance_scale"</span>: 1.0,
+              <span class="k">"custom"</span>: { <span class="k">"stg_scale"</span>: 0.0, <span class="k">"audio_guidance_scale"</span>: 1.0 } }
+          }
+        },
+        <span class="k">"stages"</span>: [
+          { <span class="k">"id"</span>: <span class="s">"prompt_enhance"</span>, <span class="k">"kind"</span>: <span class="s">"prompt_rewrite"</span> },
+          { <span class="k">"id"</span>: <span class="s">"denoise_base"</span>, <span class="k">"kind"</span>: <span class="s">"denoise"</span> },
+          { <span class="k">"id"</span>: <span class="s">"upsample"</span>, <span class="k">"kind"</span>: <span class="s">"upsample"</span> },
+          { <span class="k">"id"</span>: <span class="s">"denoise_refine"</span>, <span class="k">"kind"</span>: <span class="s">"denoise"</span> },
+          { <span class="k">"id"</span>: <span class="s">"decode"</span>, <span class="k">"kind"</span>: <span class="s">"decode"</span> }
+        ]
+      }
+    }
+  },
+  <span class="k">"server"</span>: {
+    <span class="k">"operations"</span>: [<span class="s">"image_to_video"</span>],
+    <span class="k">"capabilities"</span>: [<span class="s">"sse_progress"</span>, <span class="s">"previews"</span>, <span class="s">"progressive_output"</span>, <span class="s">"wait"</span>]
+  }
+}</code></pre>
+<p>From this manifest, a client knows that the negative prompt only applies while <code>guidance_scale &gt; 1</code>, that durations snap to a 24 fps frame grid (and the model picks a length when <code>duration</code> is omitted), that the distilled recipe is available as a single preset, and that video can be streamed while it generates.</p>
+
+<h3>Create the generation</h3>
+<pre><code>POST /v1/generations
+{
+  <span class="k">"model"</span>: <span class="s">"lightricks/ltx-2.5"</span>,
+  <span class="k">"operation"</span>: <span class="s">"image_to_video"</span>,
+  <span class="k">"preset"</span>: <span class="s">"distilled"</span>,
+  <span class="k">"inputs"</span>: {
+    <span class="k">"prompt"</span>: <span class="s">"aurora over a fjord, camera slowly rising, wind and distant water"</span>,
+    <span class="k">"image"</span>: { <span class="k">"url"</span>: <span class="s">"https://…/keyframe.png"</span> }
+  },
+  <span class="k">"params"</span>: { <span class="k">"duration"</span>: 8, <span class="k">"seed"</span>: 42 },
+  <span class="k">"encoding"</span>: { <span class="k">"video"</span>: { <span class="k">"container"</span>: <span class="s">"mp4"</span> } }
+}
+
+201 Created
+{ <span class="k">"id"</span>: <span class="s">"gen_31ab"</span>, <span class="k">"status"</span>: <span class="s">"queued"</span>, <span class="c">…</span> }</code></pre>
+
+<h3>Follow the stream</h3>
+<pre><code>GET /v1/generations/gen_31ab/events
+
+event: state
+data: { <span class="k">"status"</span>: <span class="s">"generating"</span> }
+
+event: progress
+data: { <span class="k">"stage"</span>: <span class="s">"denoise_base"</span>, <span class="k">"stage_index"</span>: [2, 5], <span class="k">"step"</span>: [5, 8], <span class="k">"fraction"</span>: 0.31 }
+
+event: preview
+data: { <span class="k">"output"</span>: <span class="s">"video"</span>, <span class="k">"kind"</span>: <span class="s">"frame"</span>, <span class="k">"url"</span>: <span class="s">"…/prev_5.webp"</span> }
+
+event: complete
+data: { <span class="k">"generation"</span>: { <span class="c">…the resource below…</span> } }</code></pre>
+<p>To play the video while it generates, skip the event stream and open <code>…/outputs/video/stream</code> directly.</p>
+
+<h3>Read the result</h3>
+<pre><code>{
+  <span class="k">"id"</span>: <span class="s">"gen_31ab"</span>, <span class="k">"status"</span>: <span class="s">"complete"</span>,
+  <span class="k">"outputs"</span>: {
+    <span class="k">"video"</span>: [ { <span class="k">"url"</span>: <span class="s">"…/out.mp4"</span>, <span class="k">"media_type"</span>: <span class="s">"video/mp4"</span>,
+                 <span class="k">"width"</span>: 768, <span class="k">"height"</span>: 512, <span class="k">"duration"</span>: 8.33, <span class="k">"fps"</span>: 24,
+                 <span class="k">"expires_at"</span>: <span class="s">"…"</span> } ],
+    <span class="k">"audio"</span>: [ { <span class="k">"url"</span>: <span class="s">"…/out.flac"</span>, <span class="k">"sample_rate"</span>: 48000 } ]
+  },
+  <span class="k">"resolved"</span>: {
+    <span class="k">"params"</span>: { <span class="k">"duration"</span>: 8.33, <span class="k">"steps"</span>: 8, <span class="k">"guidance_scale"</span>: 1.0,
+                <span class="k">"custom"</span>: { <span class="k">"stg_scale"</span>: 0.0, <span class="k">"audio_guidance_scale"</span>: 1.0,
+                            <span class="k">"video_decoder"</span>: <span class="s">"conv"</span>, <span class="k">"enhance_prompt"</span>: false } },
+    <span class="k">"samples"</span>: [ { <span class="k">"seed"</span>: 42 } ],
+    <span class="k">"stages"</span>: [ { <span class="k">"id"</span>: <span class="s">"prompt_enhance"</span>, <span class="k">"ran"</span>: false } ],
+    <span class="k">"model_version"</span>: <span class="s">"sha256:…"</span>
+  },
+  <span class="k">"usage"</span>: { <span class="k">"compute_seconds"</span>: 41.2 }
+}</code></pre>
+<p>The requested 8 seconds became 8.33, the nearest point on the 8k+1 frame grid, and <code>resolved</code> reports it. The preset expanded into its parameter values. Re-sending the request with the resolved values reproduces the clip on any host of this model.</p>
+
+<hr>
+
+<h1 id="api">API reference</h1>
+<p class="subtitle">The HTTP surface, summarized from <code>openapi.yaml</code> — the machine-readable definition is the source of truth.</p>
+
+<h2 id="api-models">Models</h2>
+
+<div class="endpoint"><span class="method get">GET</span><code>/v1/models</code></div>
+<p>Lists served models. Each entry carries the model id, output modalities, and the operation names this server hosts — enough for a Core-profile client to build requests without further discovery.</p>
+<div class="table-wrap"><table>
+  <tr><th>Response</th><th>Body</th></tr>
+  <tr><td><code>200</code></td><td><code>ModelList</code> — array of <code>ModelSummary</code></td></tr>
+</table></div>
+
+<div class="endpoint"><span class="method get">GET</span><code>/v1/models/{id}</code></div>
+<p>Returns the model's discovery document. Model ids may contain <code>/</code>; send the id URL-encoded (servers SHOULD also match it as a greedy path).</p>
+<div class="table-wrap"><table>
+  <tr><th>Response</th><th>Body</th></tr>
+  <tr><td><code>200</code></td><td><code>DiscoveryDocument</code> — <code>{spec, canonical?, manifest, server}</code></td></tr>
+  <tr><td><code>404</code></td><td><code>Error</code> (<code>model_not_found</code>)</td></tr>
+</table></div>
+
+<h2 id="api-create">Create a generation</h2>
+
+<div class="endpoint"><span class="method post">POST</span><code>/v1/generations</code></div>
+<p>Creates a generation and returns <code>201</code> with the resource in the <code>queued</code> state. With the header <code>Prefer: wait=&lt;seconds&gt;</code> (capability <code>wait</code>), the server MAY hold the connection up to the bound and return the resource in whatever state it has reached.</p>
+<div class="table-wrap"><table>
+  <tr><th>Request body</th><th>Fields</th></tr>
+  <tr><td><code>GenerationRequest</code></td><td><code>model</code>, <code>operation</code>, <code>inputs</code> (required); <code>preset</code>, <code>params</code> (core flat + <code>custom</code>), <code>adapters</code>, <code>encoding</code> (optional)</td></tr>
+</table></div>
+<div class="table-wrap"><table>
+  <tr><th>Response</th><th>Meaning</th></tr>
+  <tr><td><code>201</code></td><td><code>Generation</code> — pending, or later state when <code>Prefer: wait</code> was honored</td></tr>
+  <tr><td><code>404</code></td><td><code>model_not_found</code></td></tr>
+  <tr><td><code>410</code></td><td><code>reference_unavailable</code> — a generation reference names a deleted or expired source</td></tr>
+  <tr><td><code>422</code></td><td>Validation failure with a JSON Pointer: <code>unknown_parameter</code>, <code>inactive_parameter</code>, <code>disabled_input</code>, <code>out_of_range</code>, <code>off_lattice</code>, <code>missing_input</code>, <code>unsupported_operation</code>, <code>invalid_request</code></td></tr>
+  <tr><td><code>501</code></td><td><code>capability_required</code> — for example, <code>adapters</code> sent to a server without the capability</td></tr>
+</table></div>
+
+<h2 id="api-generation">Get, cancel, delete</h2>
+
+<div class="endpoint"><span class="method get">GET</span><code>/v1/generations/{id}</code></div>
+<p>Returns the <code>Generation</code> resource: <code>status</code>, <code>outputs</code> (arrays of <code>OutputArtifact</code>, keyed by output name), <code>resolved</code> (<code>params</code>, <code>samples</code>, <code>stages</code>, <code>model_version</code>), and <code>usage</code>.</p>
+
+<div class="endpoint"><span class="method post">POST</span><code>/v1/generations/{id}/cancel</code></div>
+<p>Cancels a running generation. Idempotent: canceling a finished generation is a no-op that returns the resource.</p>
+
+<div class="endpoint"><span class="method delete">DELETE</span><code>/v1/generations/{id}</code></div>
+<p>Deletes the generation and its stored artifacts. Generation references pointing at it fail afterward with <code>410 reference_unavailable</code>.</p>
+
+<h2 id="api-events">Events</h2>
+
+<div class="endpoint"><span class="method get">GET</span><code>/v1/generations/{id}/events</code></div>
+<p>Server-sent events (capability <code>sse_progress</code>), content type <code>text/event-stream</code>. Event ids are ordered per generation; reconnect with <code>Last-Event-ID</code> and the server replays missed <code>state</code> and <code>complete</code> events (<code>progress</code> and <code>preview</code> MAY be elided).</p>
+<div class="table-wrap"><table>
+  <tr><th>Event</th><th>Payload</th></tr>
+  <tr><td><code>state</code></td><td><code>StateEvent</code> — <code>{status}</code></td></tr>
+  <tr><td><code>progress</code></td><td><code>ProgressEvent</code> — <code>{stage, stage_index, step, fraction}</code></td></tr>
+  <tr><td><code>preview</code></td><td><code>PreviewEvent</code> — <code>{output, kind, url}</code>, capability <code>previews</code></td></tr>
+  <tr><td><code>complete</code></td><td><code>CompleteEvent</code> — the full <code>Generation</code> resource</td></tr>
+</table></div>
+
+<h2 id="api-stream">Output stream</h2>
+
+<div class="endpoint"><span class="method get">GET</span><code>/v1/generations/{id}/outputs/{name}/stream</code></div>
+<p>Progressive byte stream of an output declared <code>streamable</code> (capability <code>progressive_output</code>). An append-only chunked-transfer response in the port's declared media type, playable by standard media elements while generation runs; the completed stream is identical in content to the final artifact.</p>
+
+<h2 id="api-uploads">Uploads</h2>
+
+<div class="endpoint"><span class="method post">POST</span><code>/v1/uploads</code></div>
+<p>Requests a presigned upload for large inputs (capability <code>presigned_upload</code>). Returns an <code>Upload</code> with the target URL and an <code>upload_id</code> usable as a media value.</p>
+
+<h2 id="api-schemas">Schemas</h2>
+<p>The component schemas in <code>openapi.yaml</code>, grouped:</p>
+<div class="table-wrap"><table>
+  <tr><th>Group</th><th>Schemas</th></tr>
+  <tr><td>Discovery</td><td><code>ModelList</code>, <code>ModelSummary</code>, <code>DiscoveryDocument</code>, <code>ServerOverlay</code>, <code>Manifest</code>, <code>Operation</code>, <code>IOSpec</code>, <code>ParamSpec</code>, <code>CustomParams</code>, <code>Preset</code>, <code>Stage</code>, <code>ActiveWhen</code>, <code>Lattice</code></td></tr>
+  <tr><td>Requests</td><td><code>GenerationRequest</code>, <code>MediaValue</code>, <code>PromptValue</code>, <code>Adapter</code>, <code>UploadRequest</code></td></tr>
+  <tr><td>Resources</td><td><code>Generation</code>, <code>OutputArtifact</code>, <code>Resolved</code>, <code>Usage</code>, <code>Upload</code></td></tr>
+  <tr><td>Events</td><td><code>StateEvent</code>, <code>ProgressEvent</code>, <code>PreviewEvent</code>, <code>CompleteEvent</code></td></tr>
+  <tr><td>Errors</td><td><code>Error</code> — <code>{error: {code, message, pointer}}</code> with the closed code set from <a href="#errors">Errors</a></td></tr>
+</table></div>
+
+<footer class="doc-footer">Generative Media Spec · gms/0.1 draft</footer>
+</div></main>
+</div>
+</body>
+</html>

@@ -1,0 +1,1142 @@
+openapi: 3.1.0
+info:
+  title: the Generative Media Spec (GMS)
+  version: 0.1-draft
+  summary: An open HTTP API specification for serving media generation models.
+  description: |
+    GMS defines how clients discover what image, video, and audio generation
+    models can do (the **manifest**, served inside a discovery document) and how
+    they request generations from them (the **generation resource** and its
+    lifecycle). The prose specification (`specification.html`) is normative;
+    this document formalizes its wire shapes.
+
+    Required endpoints: model listing, model discovery, generation create/get,
+    cancel, delete. Everything else is capability-gated and advertised under
+    `server.capabilities`: `sse_progress`, `previews`, `progressive_output`,
+    `presigned_upload`, `wait`.
+  license:
+    name: CC BY 4.0
+    identifier: CC-BY-4.0
+servers:
+  - url: https://api.example.com
+    description: Any GMS-conformant server.
+
+tags:
+  - name: models
+    description: Model discovery.
+  - name: generations
+    description: Creating and following generations.
+  - name: uploads
+    description: Presigned uploads for large inputs.
+
+paths:
+  /v1/models:
+    get:
+      tags: [models]
+      operationId: listModels
+      summary: List served models
+      description: Lists served models with id, output modalities, and hosted operation names.
+      responses:
+        "200":
+          description: The model list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ModelList"
+
+  /v1/models/{id}:
+    get:
+      tags: [models]
+      operationId: getModel
+      summary: Get a model's discovery document
+      description: |
+        Returns the discovery document: the canonical manifest **verbatim** plus
+        the server overlay. Model ids may contain `/`; servers MUST accept the id
+        URL-encoded and SHOULD also match it as a greedy path
+        (e.g. `/v1/models/lightricks/ltx-2.5`).
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Model id, e.g. `lightricks/ltx-2.5`. May contain `/`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The discovery document. `manifest` is byte-identical to the canonical `gms.json`, so hash verification is a byte comparison.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoveryDocument"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/generations:
+    post:
+      tags: [generations]
+      operationId: createGeneration
+      summary: Create a generation
+      description: |
+        Creates a generation and returns `201` with the resource in a pending
+        (`queued`) state. With `Prefer: wait=<seconds>` (capability `wait`) the
+        server MAY hold the connection up to the bound and return the resource in
+        whatever state it has reached.
+
+        Validation is strict: parameters the operation does not declare, values
+        for inactive inputs or parameters, values for inputs disabled by
+        `server.limits` (422 `disabled_input`), off-lattice values under
+        `snap: reject`, and values failing the declared schemas are rejected with
+        the error envelope — never silently dropped. Numeric core values that miss a lattice
+        under the default `snap: nearest` are resolved, not rejected, and reported
+        in `resolved.params`.
+      parameters:
+        - name: Prefer
+          in: header
+          required: false
+          description: |
+            `wait=<seconds>` — hold the connection up to the bound and respond with
+            the resource in whatever state it has reached (capability `wait`).
+          schema:
+            type: string
+            examples: ["wait=60"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerationRequest"
+      responses:
+        "201":
+          description: >-
+            The generation resource — `queued` immediately, or a later state when
+            a `Prefer: wait` was honored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Generation"
+        "404":
+          description: Unknown model id (`model_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: A generation reference names a deleted or expired source (`reference_unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "501":
+          description: The request carries `adapters` but the server does not advertise the `adapters` capability (`capability_required`).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/generations/{id}:
+    get:
+      tags: [generations]
+      operationId: getGeneration
+      summary: Get a generation
+      description: "Returns the generation resource: status, progress, resolved parameters, and outputs when complete."
+      parameters:
+        - $ref: "#/components/parameters/GenerationId"
+      responses:
+        "200":
+          description: The generation resource.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Generation"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [generations]
+      operationId: deleteGeneration
+      summary: Delete a generation
+      description: Deletes the generation and its stored artifacts. Generation references naming it subsequently fail with `410 reference_unavailable`.
+      parameters:
+        - $ref: "#/components/parameters/GenerationId"
+      responses:
+        "204":
+          description: Deleted.
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/generations/{id}/cancel:
+    post:
+      tags: [generations]
+      operationId: cancelGeneration
+      summary: Cancel a running generation
+      description: Cancels a running generation. Idempotent; canceling a finished generation is a no-op that returns the resource.
+      parameters:
+        - $ref: "#/components/parameters/GenerationId"
+      responses:
+        "200":
+          description: The generation resource (status `canceled` once cancellation takes effect).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Generation"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/generations/{id}/events:
+    get:
+      tags: [generations]
+      operationId: getGenerationEvents
+      summary: Subscribe to generation events (SSE)
+      description: |
+        Server-sent events for the generation (capability `sse_progress`).
+        Event types and their `data` payloads (defined in components):
+
+        | event      | payload schema | capability |
+        |------------|----------------|------------|
+        | `state`    | [StateEvent](#/components/schemas/StateEvent) — lifecycle transition | `sse_progress` |
+        | `progress` | [ProgressEvent](#/components/schemas/ProgressEvent) — per-stage step progress | `sse_progress` |
+        | `preview`  | [PreviewEvent](#/components/schemas/PreviewEvent) — disposable in-progress glimpse | `previews` |
+        | `complete` | [CompleteEvent](#/components/schemas/CompleteEvent) — the full generation resource | `sse_progress` |
+
+        Event ids are ordered per generation and the stream honors `Last-Event-ID`:
+        on reconnect the server MUST replay missed `state` and `complete` events;
+        `progress` and `preview` events MAY be elided.
+      parameters:
+        - $ref: "#/components/parameters/GenerationId"
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Resume the stream after the given event id, replaying missed `state` and `complete` events.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: An SSE stream (`event:`/`data:` frames; `data` is JSON per the event payload schemas above).
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  Sequence of SSE frames. Each frame's `data` field is a JSON document
+                  matching StateEvent, ProgressEvent, PreviewEvent, or CompleteEvent
+                  according to its `event` field.
+              examples:
+                stream:
+                  summary: State, progress, preview
+                  value: |
+                    id: 7
+                    event: state
+                    data: {"status":"generating"}
+
+                    id: 8
+                    event: progress
+                    data: {"stage":"denoise_base","stage_index":[2,5],"step":[5,8],"fraction":0.31}
+
+                    id: 9
+                    event: preview
+                    data: {"output":"video","kind":"frame","url":"https://…/prev_5.webp"}
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/CapabilityRequired"
+
+  /v1/generations/{id}/outputs/{name}/stream:
+    get:
+      tags: [generations]
+      operationId: streamGenerationOutput
+      summary: Progressive byte stream of a streamable output
+      description: |
+        Append-only byte stream of the encoded output — a fragmented MP4, a growing
+        WAV — written as the model decodes, so standard media elements and players
+        consume it while generation is still running. The server MUST NOT write
+        bytes it would later retract, and the completed stream MUST be identical in
+        content to the final output artifact. Capability `progressive_output`; the
+        output must declare `streamable`.
+      parameters:
+        - $ref: "#/components/parameters/GenerationId"
+        - name: name
+          in: path
+          required: true
+          description: Name of an output declared `streamable`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The growing media file, in the output's declared `streamable.media_type`.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/CapabilityRequired"
+
+  /v1/uploads:
+    post:
+      tags: [uploads]
+      operationId: createUpload
+      summary: Request a presigned upload
+      description: |
+        Requests a presigned upload for large inputs (capability `presigned_upload`).
+        The client PUTs the bytes to `url`, then supplies `{"upload_id": …}` as a
+        media value in a generation request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "201":
+          description: The presigned upload.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "501":
+          $ref: "#/components/responses/CapabilityRequired"
+
+components:
+  parameters:
+    GenerationId:
+      name: id
+      in: path
+      required: true
+      description: Generation id, e.g. `gen_31ab`.
+      schema:
+        type: string
+
+  responses:
+    NotFound:
+      description: No such resource (`model_not_found` / `not_found`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    ValidationError:
+      description: The request is invalid. `error.pointer` locates the offending field.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    CapabilityRequired:
+      description: The server does not advertise the capability this endpoint requires (`capability_required`).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    # ── Discovery ────────────────────────────────────────────────────────────
+
+    ModelList:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ModelSummary"
+
+    ModelSummary:
+      type: object
+      required: [id, modalities, operations]
+      properties:
+        id:
+          type: string
+          description: Model id, conventionally `publisher/name`.
+        modalities:
+          type: object
+          description: Output (and optionally input) modalities.
+          properties:
+            "in":
+              type: array
+              items: { type: string }
+            out:
+              type: array
+              items: { type: string }
+        operations:
+          type: array
+          description: Operation names this server hosts for the model.
+          items: { type: string }
+
+    DiscoveryDocument:
+      type: object
+      description: |
+        The discovery response, keeping model and server strictly separate:
+        the canonical manifest verbatim, its provenance, and the server overlay.
+      required: [spec, manifest, server]
+      properties:
+        spec:
+          type: string
+          pattern: "^gms/[0-9]+\\.[0-9]+$"
+          description: Specification version the server implements, e.g. `gms/0.1`.
+        canonical:
+          type: object
+          description: The manifest's source URI and content hash. Because `manifest` is byte-identical to the canonical document, verification is a hash comparison.
+          required: [source, hash]
+          properties:
+            source:
+              type: string
+              description: URI of the canonical manifest, e.g. `hf:lightricks/LTX-2.5/gms.json`.
+            hash:
+              type: string
+              description: Content hash, e.g. `sha256:…`.
+        manifest:
+          $ref: "#/components/schemas/Manifest"
+        server:
+          $ref: "#/components/schemas/ServerOverlay"
+
+    ServerOverlay:
+      type: object
+      description: What this particular server adds around the model artifact.
+      required: [operations, capabilities]
+      properties:
+        operations:
+          type: array
+          description: The subset of manifest operations this server hosts.
+          items: { type: string }
+        capabilities:
+          type: array
+          description: "Advertised capabilities: sse_progress, previews, progressive_output, presigned_upload, wait, adapters. A server hosting an adapter-capable model MAY omit `adapters` (e.g. a compiled deployment with no weight swapping); requests carrying `adapters` then fail 501 capability_required."
+          items:
+            type: string
+            enum: [sse_progress, previews, progressive_output, presigned_upload, wait, adapters]
+        limits:
+          type: object
+          description: |
+            Optional per-operation tightenings, merged by intersection — parameter
+            constraints (e.g. `{"image_to_video": {"duration": {"max": 10}}}`) and,
+            under the `inputs` key, disabled optional inputs
+            (e.g. `{"inputs": {"negative_prompt": false}}`). Only optional inputs
+            may be disabled — never required ones. A request supplying a value for
+            a disabled input fails 422 `disabled_input`. A server may tighten,
+            never loosen or restructure.
+          additionalProperties:
+            type: object
+            properties:
+              inputs:
+                type: object
+                description: >-
+                  Optional inputs this server disables, as
+                  `{"<name>": false}`.
+                additionalProperties:
+                  const: false
+            additionalProperties:
+              $ref: "#/components/schemas/ParamSpec"
+        presets:
+          type: object
+          description: Optional additional server presets, per operation, same shape as manifest presets.
+          additionalProperties:
+            type: object
+            additionalProperties:
+              $ref: "#/components/schemas/Preset"
+        adapters:
+          type: object
+          description: Optional server-side adapter limits (meaningful under capability `adapters`). The manifest declares only which kinds and targets apply to the model.
+          properties:
+            max:
+              type: integer
+              description: Maximum adapters per request.
+            sources:
+              type: array
+              description: Ref schemes this server fetches, e.g. ["hf", "https"].
+              items: { type: string }
+
+    Manifest:
+      type: object
+      description: |
+        The canonical `gms.json` — the complete machine-readable description of one
+        model: operations, inputs/outputs, parameters, presets, stages, adapter support. A
+        **model artifact**: it travels with the weights, is the same on every host,
+        and carries no server-level fields (no canonical, no capabilities).
+        Normative JSON Schema: `schemas/manifest.schema.json`.
+      required: [spec, id, operations]
+      properties:
+        spec:
+          type: string
+          pattern: "^gms/[0-9]+\\.[0-9]+$"
+        id:
+          type: string
+        modalities:
+          type: object
+          properties:
+            "in":
+              type: array
+              items: { type: string }
+            out:
+              type: array
+              items: { type: string }
+        operations:
+          type: object
+          description: |
+            Named invocation modes. Well-known names (closed registry for gms/0.1:
+            text_to_image, image_to_image, edit, inpaint, upscale, text_to_video,
+            image_to_video, text_to_music, text_to_speech, repaint) carry canonical
+            inputs and outputs; custom names are allowed alongside.
+          additionalProperties:
+            $ref: "#/components/schemas/Operation"
+        adapters:
+          type: object
+          description: |
+            What is true of the model: the adapter kinds that apply to it and their
+            valid targets, e.g. `{"lora": {"targets": ["transformer"]}}`. Server-side
+            limits (capability `adapters`, `server.adapters.max`/`sources`) live in
+            the discovery overlay, never here.
+          additionalProperties:
+            type: object
+            properties:
+              targets:
+                type: array
+                items: { type: string }
+
+    Operation:
+      type: object
+      required: [inputs, outputs]
+      properties:
+        description: { type: string }
+        inputs:
+          type: object
+          description: The operation's named, typed inputs.
+          additionalProperties:
+            $ref: "#/components/schemas/IOSpec"
+        outputs:
+          type: object
+          description: The operation's named, typed outputs.
+          additionalProperties:
+            $ref: "#/components/schemas/IOSpec"
+        params:
+          type: object
+          properties:
+            core:
+              type: object
+              description: Core-vocabulary parameters with per-model constraints. Keys are core names only.
+              additionalProperties:
+                $ref: "#/components/schemas/ParamSpec"
+            custom:
+              $ref: "#/components/schemas/CustomParams"
+        presets:
+          type: object
+          description: "Named parameter bundles. Reserved names default, fast, quality MUST all be mapped."
+          additionalProperties:
+            $ref: "#/components/schemas/Preset"
+        stages:
+          type: array
+          description: Declared internal stages, in execution order. Toggling is via ordinary (typically custom boolean) parameters, not a protocol mechanism.
+          items:
+            $ref: "#/components/schemas/Stage"
+
+    IOSpec:
+      type: object
+      description: One named, typed input or output of an operation.
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [image, video, audio, mask, prompt, text]
+        description: { type: string }
+        required:
+          type: boolean
+          description: Inputs — whether a value must be supplied.
+        multiple:
+          type: object
+          description: Present on list-valued inputs.
+          properties:
+            max: { type: integer }
+            ordered:
+              type: boolean
+              description: Item order is significant.
+        item_metadata:
+          type: object
+          description: Parameter schemas (GMS dialect) for per-item metadata (e.g. fps, sample_rate on reference media).
+        active_when:
+          $ref: "#/components/schemas/ActiveWhen"
+        window_out_of_bounds:
+          type: boolean
+          description: Inputs accepting generation references — whether a reference window may extend beyond the source bounds (extension).
+        weight_interpretation:
+          type: string
+          enum: [embedding_scale, normalized]
+          description: "Prompt inputs supporting weighted parts: embedding_scale (default; weights scale the part's embedding vectors directly) or normalized (renormalized against the unweighted mean)."
+        streamable:
+          type: object
+          description: Outputs — supports progressive output at `…/outputs/{name}/stream` (capability `progressive_output`).
+          required: [media_type]
+          properties:
+            media_type:
+              type: string
+              description: Media type of the progressive byte stream.
+
+    ParamSpec:
+      type: object
+      description: |
+        Constraints on one core-vocabulary parameter. Type and meaning are pinned
+        by the ten-name core vocabulary (seed, steps, guidance_scale, width, height,
+        aspect_ratio, duration, fps, count, strength); only per-model constraints
+        appear here.
+      properties:
+        min: { type: number }
+        max: { type: number }
+        multiple_of: { type: number }
+        enum:
+          type: array
+          description: Allowed values (e.g. aspect ratios).
+        default:
+          description: Value used when omitted and no preset supplies one.
+        lattice:
+          $ref: "#/components/schemas/Lattice"
+        auto:
+          type: boolean
+          description: "`duration` only: when true and omitted, the model chooses a length (reported in resolved.params)."
+        kind:
+          type: string
+          enum: [cfg, distilled]
+          description: "`guidance_scale` only, REQUIRED there: cfg = classifier-free guidance over a negative condition; distilled = embedded guidance signal. Models with no exposed scale omit the parameter."
+        active_when:
+          $ref: "#/components/schemas/ActiveWhen"
+        description: { type: string }
+
+    CustomParams:
+      type: object
+      description: |
+        Model-specific parameters as a map of name → schema in the **GMS parameter
+        schema dialect**, a closed renderable subset of JSON Schema. Allowed:
+        `type` of number/integer/boolean/string; `minimum`, `maximum`, `multipleOf`,
+        `enum`, `default`, `description`; arrays of those scalars with `maxItems`;
+        objects one flat level deep. Not allowed: `$ref`, `oneOf`/`anyOf`/`allOf`/
+        `not`, conditionals, pattern properties. MUST NOT shadow core names.
+      additionalProperties:
+        type: object
+        description: One custom parameter schema (GMS dialect).
+        properties:
+          type:
+            type: string
+            enum: [number, integer, boolean, string, array, object]
+          minimum: { type: number }
+          maximum: { type: number }
+          multipleOf: { type: number }
+          enum:
+            type: array
+          default: {}
+          description: { type: string }
+          items:
+            type: object
+            description: Arrays only — the scalar item schema.
+          maxItems:
+            type: integer
+          properties:
+            type: object
+            description: Objects only — one flat level of scalar/array properties.
+        additionalProperties: false
+
+    Preset:
+      type: object
+      description: |
+        A named bundle of parameter values: core parameters flat under `params`,
+        custom parameters nested under `params.custom`. Precedence: operation
+        defaults → preset → explicit parameters. The reserved `default` preset may
+        be the empty object.
+      properties:
+        description: { type: string }
+        params:
+          type: object
+          description: Core values flat; custom values under `custom`.
+          properties:
+            custom:
+              type: object
+          additionalProperties: true
+
+    Stage:
+      type: object
+      description: One declared internal stage of an operation.
+      required: [id, kind]
+      properties:
+        id:
+          type: string
+          description: Referenced by progress events and `resolved.stages`.
+        kind:
+          type: string
+          enum: [prompt_rewrite, denoise, upsample, decode, safety]
+          description: Closed kind registry for gms/0.1.
+
+    ActiveWhen:
+      description: |
+        Condition under which an input or parameter is honored. Servers MUST reject
+        a request supplying a value for an inactive input or parameter
+        (code `inactive_parameter`).
+      oneOf:
+        - type: object
+          required: [param]
+          description: A comparison on a single parameter (exactly one of eq/gt/gte/lt/lte).
+          properties:
+            param: { type: string }
+            eq: {}
+            gt: { type: number }
+            gte: { type: number }
+            lt: { type: number }
+            lte: { type: number }
+        - type: object
+          required: [all]
+          description: Conjunction of conditions.
+          properties:
+            all:
+              type: array
+              items:
+                $ref: "#/components/schemas/ActiveWhen"
+
+    Lattice:
+      type: object
+      description: |
+        Valid value grid for a dimension/length parameter, e.g.
+        `{"frames": "8k+1", "fps": 24, "snap": "nearest"}`. Expression fields define
+        the grid in the model's native unit; fixed fields pin conversions. When the
+        server snaps, the value actually used MUST appear in `resolved.params`.
+      properties:
+        snap:
+          type: string
+          enum: [nearest, up, reject]
+          default: nearest
+          description: Policy for off-lattice values. `reject` fails validation with `off_lattice`.
+      additionalProperties: true
+
+    # ── Values ───────────────────────────────────────────────────────────────
+
+    MediaValue:
+      description: |
+        A media input. Exactly four forms, on every endpoint; no multipart bodies.
+      oneOf:
+        - type: object
+          title: URL
+          required: [url]
+          properties:
+            url:
+              type: string
+              format: uri
+          additionalProperties: false
+        - type: object
+          title: Inline
+          required: [b64, media_type]
+          properties:
+            b64:
+              type: string
+              contentEncoding: base64
+            media_type:
+              type: string
+          additionalProperties: false
+        - type: object
+          title: Upload
+          required: [upload_id]
+          properties:
+            upload_id:
+              type: string
+              description: From `POST /v1/uploads`.
+          additionalProperties: false
+        - type: object
+          title: GenerationReference
+          description: |
+            Use a previous generation's output as an input without re-uploading.
+            Scoped to the same server; valid until the source is deleted or its
+            artifacts expire (then `410 reference_unavailable`). Servers SHOULD
+            reuse cached intermediates when the reference permits it.
+          required: [generation, output]
+          properties:
+            generation:
+              type: string
+              description: Source generation id.
+            output:
+              type: string
+              description: Name of the source output.
+            window:
+              type: object
+              description: |
+                Optional portion selector — `{start, end}` in seconds for time-based
+                media, or `{bbox}` / a mask for spatial regions. May extend beyond
+                the source bounds only on inputs declaring `window_out_of_bounds: true`.
+              properties:
+                start: { type: number }
+                end: { type: number }
+                bbox:
+                  type: array
+                  description: Relative `[x, y, w, h]`.
+                  items: { type: number }
+                  minItems: 4
+                  maxItems: 4
+                mask:
+                  $ref: "#/components/schemas/MediaValue"
+          additionalProperties: false
+
+    PromptValue:
+      description: A value for a `prompt` input — a plain string, or an array of weighted parts.
+      oneOf:
+        - type: string
+        - type: array
+          items:
+            type: object
+            required: [text]
+            properties:
+              text: { type: string }
+              weight:
+                type: number
+                description: Per-part emphasis multiplier (structured; the `(word:1.2)` microsyntax is not wire format). Applied per the input's `weight_interpretation`.
+            additionalProperties: false
+
+    # ── Requests ─────────────────────────────────────────────────────────────
+
+    GenerationRequest:
+      type: object
+      description: |
+        One request, one generation. Minimal form: model, operation, string prompt.
+        Parameter precedence: operation defaults → preset → explicit values.
+      required: [model, operation, inputs]
+      properties:
+        model:
+          type: string
+          description: Model id, e.g. `lightricks/ltx-2.5`.
+        operation:
+          type: string
+          description: Operation name from the server's hosted set (else `unsupported_operation`).
+        preset:
+          type: string
+          description: A preset name from the manifest (`default`, `fast`, `quality` always exist).
+        inputs:
+          type: object
+          description: Values for the operation's declared inputs, keyed by input name.
+          additionalProperties:
+            oneOf:
+              - $ref: "#/components/schemas/PromptValue"
+              - $ref: "#/components/schemas/MediaValue"
+              - type: array
+                description: List-valued input (`multiple` declared).
+                items:
+                  $ref: "#/components/schemas/MediaValue"
+        params:
+          type: object
+          description: Core parameter values flat; model-specific values under `custom`.
+          properties:
+            custom:
+              type: object
+              description: Values validated against the manifest's `params.custom` schemas.
+          additionalProperties: true
+        adapters:
+          type: array
+          description: |
+            LoRAs and embeddings to apply — capability `adapters`; a server not
+            advertising it rejects requests carrying this field with 501
+            capability_required. Kinds/targets are constrained by the manifest's
+            `adapters`, count and ref schemes by `server.adapters` (max, sources).
+          items:
+            $ref: "#/components/schemas/Adapter"
+        encoding:
+          type: object
+          description: |
+            Per-output serialization options, keyed by output name — container,
+            codec, compression — e.g. `{"video": {"container": "mp4"}}`. Encoding
+            is serialization only: it never carries generation parameters (the
+            `output_` parameter prefix is reserved).
+          additionalProperties:
+            type: object
+            properties:
+              container: { type: string }
+              format: { type: string }
+            additionalProperties: true
+
+    Adapter:
+      type: object
+      description: A request-level adapter application (LoRA, embedding).
+      required: [ref]
+      properties:
+        ref:
+          type: string
+          description: "URI: `hf:org/name`, `https:…`, or a provider-local id."
+        scale:
+          type: number
+          description: Global scale; per-component values in `targets` override it.
+        targets:
+          type: object
+          description: Per-component scales, incl. per-expert routing on mixture models (`transformer_high`/`transformer_low`).
+          additionalProperties:
+            type: number
+        kind:
+          type: string
+          description: "`lora` (default) or `embedding` (textual inversion)."
+        trigger:
+          type: string
+          description: For `embedding` — the token the inversion binds to.
+
+    # ── The generation resource ─────────────────────────────────────────────
+
+    Generation:
+      type: object
+      description: |
+        The generation resource. Lifecycle: `queued → generating → complete`,
+        or terminal `failed` / `canceled`.
+      required: [id, status]
+      properties:
+        id:
+          type: string
+        status:
+          type: string
+          enum: [queued, generating, complete, failed, canceled]
+        model:
+          type: string
+        operation:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        progress:
+          $ref: "#/components/schemas/ProgressEvent"
+          description: Latest progress, mirrored from the event stream while `generating`.
+        outputs:
+          type: object
+          description: |
+            Named outputs matching the operation's declared outputs. Every
+            output's value is ALWAYS an array of artifacts — length 1 in the common
+            case, length `count` otherwise — index-aligned across outputs and with
+            `resolved.samples`.
+          additionalProperties:
+            type: array
+            items:
+              $ref: "#/components/schemas/OutputArtifact"
+        resolved:
+          $ref: "#/components/schemas/Resolved"
+        usage:
+          $ref: "#/components/schemas/Usage"
+        error:
+          description: Present when `status` is `failed`.
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+
+    OutputArtifact:
+      type: object
+      description: A typed output URL with intrinsic properties and expiry.
+      required: [url, media_type]
+      properties:
+        url:
+          type: string
+          format: uri
+        media_type:
+          type: string
+        width: { type: integer }
+        height: { type: integer }
+        duration:
+          type: number
+          description: Seconds.
+        fps: { type: number }
+        sample_rate: { type: integer }
+        expires_at:
+          type: string
+          format: date-time
+
+    Resolved:
+      type: object
+      description: |
+        What actually ran — one location per value. Every effective parameter,
+        including values the server snapped or chose (frame-lattice durations,
+        auto sizes, preset expansions), lives under `params` (custom nested);
+        per-sample values live under `samples`, index-aligned with the output
+        arrays; `stages` reports which declared stages ran; `model_version` is
+        content-addressed. Any generation is reproducible from this block.
+      required: [params, samples, model_version]
+      properties:
+        params:
+          type: object
+          description: Effective parameter values — core flat, `custom` nested.
+          properties:
+            custom:
+              type: object
+          additionalProperties: true
+        samples:
+          type: array
+          description: Per-sample values, index-aligned with each output's array.
+          items:
+            type: object
+            required: [seed]
+            properties:
+              seed:
+                type: integer
+            additionalProperties: true
+        stages:
+          type: array
+          description: Which declared stages ran. `prompt_rewrite` stages that ran include the rewritten text under `prompt`.
+          items:
+            type: object
+            required: [id, ran]
+            properties:
+              id: { type: string }
+              ran: { type: boolean }
+              prompt:
+                type: string
+                description: The rewritten prompt text, for prompt_rewrite stages that ran.
+        model_version:
+          type: string
+          description: Content-addressed model version, e.g. `sha256:…`.
+
+    Usage:
+      type: object
+      description: Accounting for the generation.
+      properties:
+        compute_seconds:
+          type: number
+      additionalProperties: true
+
+    # ── Uploads ──────────────────────────────────────────────────────────────
+
+    UploadRequest:
+      type: object
+      description: Declares the file to be uploaded.
+      required: [media_type]
+      properties:
+        media_type:
+          type: string
+        size_bytes:
+          type: integer
+        filename:
+          type: string
+
+    Upload:
+      type: object
+      description: A presigned upload slot. PUT the bytes to `url`, then reference `upload_id` as a media value.
+      required: [upload_id, url, expires_at]
+      properties:
+        upload_id: { type: string }
+        url:
+          type: string
+          format: uri
+          description: Presigned destination for the client's PUT.
+        method:
+          type: string
+          default: PUT
+        headers:
+          type: object
+          description: Headers the client must send with the upload.
+          additionalProperties: { type: string }
+        expires_at:
+          type: string
+          format: date-time
+
+    # ── Errors ───────────────────────────────────────────────────────────────
+
+    Error:
+      type: object
+      description: |
+        The single error envelope every error response uses. `pointer` is a JSON
+        Pointer into the request body. Nothing is silently dropped: every rejected
+        parameter or input is reported with its code and pointer.
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid_request
+                - unknown_parameter
+                - inactive_parameter
+                - out_of_range
+                - off_lattice
+                - missing_input
+                - disabled_input
+                - unsupported_operation
+                - model_not_found
+                - not_found
+                - reference_unavailable
+                - capability_required
+                - internal
+              description: |
+                Closed set. HTTP mapping: invalid_request 400/422; unknown_parameter,
+                inactive_parameter, out_of_range, off_lattice, missing_input,
+                disabled_input, unsupported_operation 422; model_not_found,
+                not_found 404; reference_unavailable 410; capability_required 501;
+                internal 5xx. disabled_input: an optional input this server has
+                disabled via server.limits; missing_input: a required input has no
+                value.
+
+            message:
+              type: string
+            pointer:
+              type: string
+              description: JSON Pointer into the request body, e.g. `/params/width`.
+
+    # ── SSE event payloads ───────────────────────────────────────────────────
+
+    StateEvent:
+      type: object
+      description: "`event: state` — lifecycle transition."
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [queued, generating, complete, failed, canceled]
+        at:
+          type: string
+          format: date-time
+
+    ProgressEvent:
+      type: object
+      description: "`event: progress` — per-stage step progress for progress bars."
+      required: [stage, fraction]
+      properties:
+        stage:
+          type: string
+          description: Stage id from the manifest's `stages`.
+        stage_index:
+          type: array
+          description: "`[current, total]` stage position, 1-based."
+          items: { type: integer }
+          minItems: 2
+          maxItems: 2
+        step:
+          type: array
+          description: "`[current, total]` step within the stage."
+          items: { type: integer }
+          minItems: 2
+          maxItems: 2
+        fraction:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Overall completed fraction.
+
+    PreviewEvent:
+      type: object
+      description: |
+        `event: preview` — a disposable glimpse of work in progress (e.g. an
+        intermediate denoising frame). Superseded by later events; MAY be elided
+        on replay. Never authoritative. Capability `previews`.
+      properties:
+        output:
+          type: string
+          description: Output the preview relates to.
+        kind:
+          type: string
+          description: What the preview is, e.g. `frame`.
+        url:
+          type: string
+          format: uri
+        b64:
+          type: string
+          contentEncoding: base64
+          description: Inline alternative to `url`.
+        media_type:
+          type: string
+        step:
+          type: integer
+          description: Denoising step the preview was taken at.
+
+    CompleteEvent:
+      type: object
+      description: "`event: complete` — carries the full generation resource."
+      required: [generation]
+      properties:
+        generation:
+          $ref: "#/components/schemas/Generation"

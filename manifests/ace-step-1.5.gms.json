@@ -1,0 +1,325 @@
+{
+  "spec": "gms/0.1",
+  "id": "ace-step/ace-step-1.5",
+  "modalities": {
+    "in": [
+      "audio"
+    ],
+    "out": [
+      "audio"
+    ]
+  },
+  "operations": {
+    "text_to_music": {
+      "description": "Full-song generation from a style caption and optional lyrics.",
+      "inputs": {
+        "caption": {
+          "type": "prompt",
+          "required": true,
+          "description": "Style/genre/instrumentation description (comma-separated tags or free text)."
+        },
+        "lyrics": {
+          "type": "prompt",
+          "description": "Lyrics, with section tags like [chorus] on their own line. Omit for instrumental."
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": "audio",
+          "description": "The generated track."
+        }
+      },
+      "params": {
+        "core": {
+          "duration": {
+            "min": 10,
+            "max": 600,
+            "default": 120,
+            "auto": true
+          },
+          "steps": {
+            "default": 8,
+            "min": 1,
+            "max": 60
+          },
+          "guidance_scale": {
+            "kind": "cfg",
+            "default": 7.0,
+            "min": 1.0,
+            "max": 15.0
+          },
+          "seed": {}
+        },
+        "custom": {
+          "shift": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 10.0,
+            "default": 3.0,
+            "description": "Flow-matching timestep shift."
+          },
+          "bpm": {
+            "type": "integer",
+            "minimum": 40,
+            "maximum": 240,
+            "description": "Target tempo. Omit to let the model choose."
+          },
+          "key": {
+            "type": "string",
+            "description": "Target musical key, e.g. \"C minor\". Omit to let the model choose."
+          },
+          "time_signature": {
+            "type": "string",
+            "enum": [
+              "4/4",
+              "3/4",
+              "6/8",
+              "2/4",
+              "5/4"
+            ],
+            "description": "Target time signature. Omit to let the model choose."
+          }
+        }
+      },
+      "presets": {
+        "default": {},
+        "fast": {
+          "description": "Turbo schedule.",
+          "params": {
+            "steps": 4,
+            "guidance_scale": 5.0
+          }
+        },
+        "quality": {
+          "description": "Longer schedule for denser mixes.",
+          "params": {
+            "steps": 24,
+            "guidance_scale": 7.5
+          }
+        }
+      },
+      "stages": [
+        {
+          "id": "denoise",
+          "kind": "denoise"
+        },
+        {
+          "id": "decode",
+          "kind": "decode"
+        }
+      ]
+    },
+    "repaint": {
+      "description": "Regenerate a region of an existing track while preserving the rest. The source is typically a windowed generation reference.",
+      "inputs": {
+        "source": {
+          "type": "audio",
+          "required": true,
+          "window_out_of_bounds": true,
+          "description": "The track to repaint. A generation reference with a time window ({start, end} seconds) selects the region to regenerate; a window past the source end extends the track."
+        },
+        "caption": {
+          "type": "prompt",
+          "required": true,
+          "description": "What the repainted region should become."
+        },
+        "lyrics": {
+          "type": "prompt",
+          "description": "Lyrics for the repainted region, section tags on their own line."
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": "audio",
+          "description": "The full track with the region repainted."
+        }
+      },
+      "params": {
+        "core": {
+          "duration": {
+            "min": 10,
+            "max": 600,
+            "auto": true,
+            "description": "Output length; defaults to the source length (or its extension)."
+          },
+          "steps": {
+            "default": 8,
+            "min": 1,
+            "max": 60
+          },
+          "guidance_scale": {
+            "kind": "cfg",
+            "default": 7.0,
+            "min": 1.0,
+            "max": 15.0
+          },
+          "strength": {
+            "default": 0.8,
+            "description": "How far the repainted region departs from the source."
+          },
+          "seed": {}
+        },
+        "custom": {
+          "shift": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 10.0,
+            "default": 3.0
+          },
+          "bpm": {
+            "type": "integer",
+            "minimum": 40,
+            "maximum": 240
+          },
+          "key": {
+            "type": "string"
+          },
+          "time_signature": {
+            "type": "string",
+            "enum": [
+              "4/4",
+              "3/4",
+              "6/8",
+              "2/4",
+              "5/4"
+            ]
+          }
+        }
+      },
+      "presets": {
+        "default": {},
+        "fast": {
+          "params": {
+            "steps": 4,
+            "guidance_scale": 5.0
+          }
+        },
+        "quality": {
+          "params": {
+            "steps": 24,
+            "guidance_scale": 7.5
+          }
+        }
+      },
+      "stages": [
+        {
+          "id": "denoise",
+          "kind": "denoise"
+        },
+        {
+          "id": "decode",
+          "kind": "decode"
+        }
+      ]
+    },
+    "cover": {
+      "description": "Re-render a track in a new style described by the caption, keeping its structure and melody.",
+      "inputs": {
+        "reference_audio": {
+          "type": "audio",
+          "required": true,
+          "description": "The track to cover."
+        },
+        "caption": {
+          "type": "prompt",
+          "required": true,
+          "description": "Target style for the cover."
+        },
+        "lyrics": {
+          "type": "prompt",
+          "description": "Replacement lyrics, section tags on their own line; omit to keep the original vocal line."
+        }
+      },
+      "outputs": {
+        "audio": {
+          "type": "audio",
+          "description": "The covered track."
+        }
+      },
+      "params": {
+        "core": {
+          "duration": {
+            "min": 10,
+            "max": 600,
+            "auto": true,
+            "description": "Defaults to the reference length."
+          },
+          "steps": {
+            "default": 8,
+            "min": 1,
+            "max": 60
+          },
+          "guidance_scale": {
+            "kind": "cfg",
+            "default": 7.0,
+            "min": 1.0,
+            "max": 15.0
+          },
+          "strength": {
+            "default": 0.6,
+            "description": "Departure from the reference: low keeps arrangement, high keeps only structure."
+          },
+          "seed": {}
+        },
+        "custom": {
+          "shift": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 10.0,
+            "default": 3.0
+          },
+          "bpm": {
+            "type": "integer",
+            "minimum": 40,
+            "maximum": 240
+          },
+          "key": {
+            "type": "string"
+          },
+          "time_signature": {
+            "type": "string",
+            "enum": [
+              "4/4",
+              "3/4",
+              "6/8",
+              "2/4",
+              "5/4"
+            ]
+          }
+        }
+      },
+      "presets": {
+        "default": {},
+        "fast": {
+          "params": {
+            "steps": 4,
+            "guidance_scale": 5.0
+          }
+        },
+        "quality": {
+          "params": {
+            "steps": 24,
+            "guidance_scale": 7.5
+          }
+        }
+      },
+      "stages": [
+        {
+          "id": "denoise",
+          "kind": "denoise"
+        },
+        {
+          "id": "decode",
+          "kind": "decode"
+        }
+      ]
+    }
+  },
+  "adapters": {
+    "lora": {
+      "targets": [
+        "transformer"
+      ]
+    }
+  }
+}

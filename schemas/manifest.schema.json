@@ -1,0 +1,320 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://generativemediaspec.org/schemas/gms-0.1/manifest.schema.json",
+  "title": "GMS Manifest",
+  "description": "The gms.json manifest: the complete machine-readable description of one model — operations, inputs/outputs, parameters, presets, stages, and adapter support. A model artifact that travels with the weights and is served verbatim inside the discovery response's `manifest` field (hash verification is a byte comparison). Server-level concerns — canonical provenance, capabilities, limits, server presets — live in the discovery wrapper, never in this document.",
+  "type": "object",
+  "required": ["spec", "id", "operations"],
+  "properties": {
+    "spec": {
+      "type": "string",
+      "pattern": "^gms/[0-9]+\\.[0-9]+$",
+      "description": "GMS specification version this manifest targets, e.g. \"gms/0.1\"."
+    },
+    "id": {
+      "type": "string",
+      "description": "Model identifier, conventionally \"publisher/name\"."
+    },
+    "modalities": {
+      "type": "object",
+      "properties": {
+        "in": { "type": "array", "items": { "$ref": "#/$defs/modality" } },
+        "out": { "type": "array", "items": { "$ref": "#/$defs/modality" }, "minItems": 1 }
+      },
+      "required": ["out"],
+      "additionalProperties": false
+    },
+    "operations": {
+      "type": "object",
+      "description": "Named invocation modes. Well-known names (closed registry for gms/0.1, see $defs/wellKnownOperation) carry canonical inputs and outputs; publishers MAY add custom names alongside.",
+      "minProperties": 1,
+      "additionalProperties": { "$ref": "#/$defs/operation" }
+    },
+    "adapters": {
+      "type": "object",
+      "description": "What is true of the model: the adapter kinds that apply to it (lora, embedding, …) and their valid targets. Server-side limits — whether adapters are applied at all (capability \"adapters\"), how many per request, which ref schemes are fetched — live in the discovery overlay's server.adapters, never here.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "targets": { "type": "array", "items": { "type": "string" }, "description": "Valid target component names (e.g. transformer, text_encoder, transformer_high)." }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "patternProperties": { "^x-": true },
+  "additionalProperties": false,
+
+  "$defs": {
+    "modality": {
+      "type": "string",
+      "enum": ["image", "video", "audio", "text"]
+    },
+
+    "wellKnownOperation": {
+      "description": "The well-known operation registry, closed for gms/0.1. Each name carries canonical inputs and outputs Core-profile clients rely on. Custom operation names are allowed alongside these.",
+      "enum": ["text_to_image", "image_to_image", "edit", "inpaint", "upscale", "text_to_video", "image_to_video", "text_to_music", "text_to_speech", "repaint"]
+    },
+
+    "operation": {
+      "type": "object",
+      "required": ["inputs", "outputs"],
+      "properties": {
+        "description": { "type": "string" },
+        "inputs": {
+          "type": "object",
+          "description": "The operation's named, typed inputs.",
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/ioSpec" }
+        },
+        "outputs": {
+          "type": "object",
+          "description": "The operation's named, typed outputs.",
+          "minProperties": 1,
+          "additionalProperties": { "$ref": "#/$defs/ioSpec" }
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "core": {
+              "type": "object",
+              "description": "Constraints on core-vocabulary parameters. Keys MUST be core names; a manifest MUST NOT redefine their meaning.",
+              "propertyNames": { "$ref": "#/$defs/coreParamName" },
+              "additionalProperties": { "$ref": "#/$defs/paramSpec" }
+            },
+            "custom": {
+              "type": "object",
+              "description": "Model-specific parameters in the GMS parameter schema dialect — a closed, renderable subset of JSON Schema. MUST NOT shadow or duplicate the semantics of a core name.",
+              "propertyNames": {
+                "allOf": [
+                  { "pattern": "^(?!output_)[a-z][a-z0-9_]*$" },
+                  { "not": { "$ref": "#/$defs/coreParamName" } }
+                ]
+              },
+              "additionalProperties": { "$ref": "#/$defs/customParam" }
+            }
+          },
+          "additionalProperties": false
+        },
+        "presets": {
+          "type": "object",
+          "description": "Named parameter bundles. The reserved names default, fast, and quality MUST all be mapped.",
+          "required": ["default", "fast", "quality"],
+          "additionalProperties": { "$ref": "#/$defs/preset" }
+        },
+        "stages": {
+          "type": "array",
+          "description": "Declared internal stages, in execution order. Whether a stage runs is controlled by ordinary parameters (typically a custom boolean), not by a protocol mechanism.",
+          "items": { "$ref": "#/$defs/stage" }
+        }
+      },
+      "patternProperties": { "^x-": true },
+      "additionalProperties": false
+    },
+
+    "coreParamName": {
+      "description": "The ten-name core vocabulary of gms/0.1.",
+      "enum": ["seed", "steps", "guidance_scale", "width", "height", "aspect_ratio", "duration", "fps", "count", "strength"]
+    },
+
+    "paramSpec": {
+      "type": "object",
+      "description": "Per-model constraints on a core parameter. Type and meaning are fixed by the core vocabulary; only constraints appear here.",
+      "properties": {
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "multiple_of": { "type": "number", "exclusiveMinimum": 0 },
+        "enum": { "type": "array", "minItems": 1, "description": "Allowed values (e.g. aspect ratios)." },
+        "default": { "description": "Value used when the parameter is omitted and no preset supplies it." },
+        "lattice": { "$ref": "#/$defs/lattice" },
+        "auto": { "type": "boolean", "description": "duration only: when true and the parameter is omitted, the model chooses a length (reported in resolved.params)." },
+        "kind": { "enum": ["cfg", "distilled"], "description": "guidance_scale only, REQUIRED there: cfg = classifier-free guidance over a negative condition; distilled = embedded guidance conditioning signal." },
+        "active_when": { "$ref": "#/$defs/activeWhen" },
+        "description": { "type": "string" }
+      },
+      "patternProperties": { "^x-": true },
+      "additionalProperties": false
+    },
+
+    "customParam": {
+      "description": "One custom parameter in the GMS parameter schema dialect: scalar, array of scalars, or one-flat-level object. No $ref, no oneOf/anyOf/allOf/not, no conditionals, no pattern properties — every schema a server validates is a schema a client can render.",
+      "oneOf": [
+        { "$ref": "#/$defs/scalarParamSchema" },
+        { "$ref": "#/$defs/arrayParamSchema" },
+        { "$ref": "#/$defs/objectParamSchema" }
+      ]
+    },
+
+    "scalarParamSchema": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["number", "integer", "boolean", "string"] },
+        "minimum": { "type": "number" },
+        "maximum": { "type": "number" },
+        "multipleOf": { "type": "number", "exclusiveMinimum": 0 },
+        "enum": { "type": "array", "minItems": 1, "items": { "type": ["number", "integer", "boolean", "string"] } },
+        "default": { "type": ["number", "integer", "boolean", "string"] },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+
+    "arrayParamSchema": {
+      "type": "object",
+      "required": ["type", "items"],
+      "properties": {
+        "type": { "const": "array" },
+        "items": { "$ref": "#/$defs/scalarParamSchema" },
+        "maxItems": { "type": "integer", "minimum": 1 },
+        "default": { "type": "array" },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+
+    "objectParamSchema": {
+      "type": "object",
+      "required": ["type", "properties"],
+      "properties": {
+        "type": { "const": "object" },
+        "properties": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "One flat level: each property is a scalar or an array of scalars — never a nested object.",
+          "additionalProperties": {
+            "oneOf": [
+              { "$ref": "#/$defs/scalarParamSchema" },
+              { "$ref": "#/$defs/arrayParamSchema" }
+            ]
+          }
+        },
+        "default": { "type": "object" },
+        "description": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+
+    "lattice": {
+      "type": "object",
+      "description": "Valid value grid for a dimension or length parameter. Expression fields (e.g. frames: \"8k+1\") define the grid in the model's native unit; fixed fields (e.g. fps: 24) pin conversions. snap governs off-lattice values; default nearest.",
+      "properties": {
+        "snap": { "enum": ["nearest", "up", "reject"], "default": "nearest", "description": "How the server treats an off-lattice value. Snapped values MUST be reported in resolved.params." }
+      },
+      "additionalProperties": { "type": ["string", "number"] }
+    },
+
+    "activeWhen": {
+      "description": "Condition under which an input or parameter is honored. Comparisons on a single parameter, or an all-of list. Servers MUST reject values supplied for inactive inputs/parameters (code inactive_parameter).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["param"],
+          "properties": {
+            "param": { "type": "string", "description": "Name of the parameter the condition tests." },
+            "eq": {}, "gt": { "type": "number" }, "gte": { "type": "number" },
+            "lt": { "type": "number" }, "lte": { "type": "number" }
+          },
+          "minProperties": 2,
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": ["all"],
+          "properties": {
+            "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/activeWhen" } }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+
+    "ioSpec": {
+      "type": "object",
+      "description": "One named, typed input or output of an operation.",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["image", "video", "audio", "mask", "prompt", "text"] },
+        "description": { "type": "string" },
+        "required": { "type": "boolean", "default": false, "description": "Inputs only." },
+        "multiple": {
+          "type": "object",
+          "description": "Present on list-valued inputs.",
+          "properties": {
+            "max": { "type": "integer", "minimum": 1 },
+            "ordered": { "type": "boolean", "description": "true: item order is significant." }
+          },
+          "additionalProperties": false
+        },
+        "item_metadata": {
+          "type": "object",
+          "description": "Parameter schemas (GMS dialect) for per-item metadata on list-valued media inputs (fps, sample_rate, …).",
+          "additionalProperties": { "$ref": "#/$defs/scalarParamSchema" }
+        },
+        "active_when": { "$ref": "#/$defs/activeWhen" },
+        "window_out_of_bounds": {
+          "type": "boolean",
+          "description": "Inputs accepting generation references: whether a reference window may extend beyond the source bounds (extension)."
+        },
+        "weight_interpretation": {
+          "enum": ["embedding_scale", "normalized"],
+          "description": "Prompt inputs supporting weighted parts: embedding_scale (weights scale the part's embedding vectors directly; the default) or normalized (renormalized against the unweighted mean)."
+        },
+        "streamable": {
+          "type": "object",
+          "description": "Outputs: this output supports progressive output (…/outputs/{name}/stream, capability progressive_output).",
+          "required": ["media_type"],
+          "properties": {
+            "media_type": { "type": "string", "description": "Media type of the progressive byte stream (e.g. video/mp4 fragmented, audio/wav appended)." }
+          },
+          "additionalProperties": false
+        }
+      },
+      "patternProperties": { "^x-": true },
+      "additionalProperties": false
+    },
+
+    "preset": {
+      "type": "object",
+      "description": "A named bundle of parameter values: core parameters flat under params, custom parameters nested under params.custom. Precedence: operation defaults → preset → explicit request parameters.",
+      "properties": {
+        "description": { "type": "string" },
+        "params": { "$ref": "#/$defs/paramValues" }
+      },
+      "additionalProperties": false
+    },
+
+    "paramValues": {
+      "type": "object",
+      "description": "Concrete parameter values: core names flat, model-specific values under custom.",
+      "properties": {
+        "seed": { "type": "integer" },
+        "steps": { "type": "integer" },
+        "guidance_scale": { "type": "number" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "aspect_ratio": { "type": "string" },
+        "duration": { "type": "number" },
+        "fps": { "type": "number" },
+        "count": { "type": "integer" },
+        "strength": { "type": "number", "minimum": 0, "maximum": 1 },
+        "custom": { "type": "object", "description": "Values for params.custom parameters." }
+      },
+      "additionalProperties": false
+    },
+
+    "stage": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "type": "string", "description": "Stage identifier referenced by progress events and resolved.stages." },
+        "kind": {
+          "enum": ["prompt_rewrite", "denoise", "upsample", "decode", "safety"],
+          "description": "Closed kind registry for gms/0.1."
+        }
+      },
+      "patternProperties": { "^x-": true },
+      "additionalProperties": false
+    }
+  }
+}
