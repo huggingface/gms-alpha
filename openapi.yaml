@@ -127,18 +127,34 @@ paths:
       tags: [generations]
       operationId: getGeneration
       summary: Get a generation
-      description: "Returns the generation resource: status, progress, and outputs when complete."
+      description: |
+        Returns the generation resource while it is queued, generating, complete,
+        or canceled. If the generation failed, returns the error with the
+        appropriate HTTP status (e.g. 500 for infrastructure failures) using the
+        standard error envelope.
       parameters:
         - $ref: "#/components/parameters/GenerationId"
       responses:
         "200":
-          description: The generation resource.
+          description: The generation resource (`queued`, `generating`, `complete`, or `canceled`).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Generation"
         "404":
           $ref: "#/components/responses/NotFound"
+        "4XX":
+          description: The generation failed due to a request-level issue (e.g. safety filter, invalid LoRA).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "5XX":
+          description: The generation failed due to a server-side issue (e.g. OOM, timeout).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
     delete:
       tags: [generations]
       operationId: deleteGeneration
@@ -852,7 +868,8 @@ components:
       type: object
       description: |
         The generation resource. Lifecycle: `queued → generating → complete`,
-        or terminal `failed` / `canceled`.
+        or `canceled`. If the generation fails, polling returns the standard
+        error envelope with the appropriate HTTP status instead of this object.
       required: [id, model, status]
       properties:
         id:
@@ -864,7 +881,7 @@ components:
           description: Model revision the server ran, e.g. a commit hash. `null` if the server does not track it.
         status:
           type: string
-          enum: [queued, generating, complete, failed, canceled]
+          enum: [queued, generating, complete, canceled]
         created_at:
           type: string
           format: date-time
@@ -898,13 +915,6 @@ components:
               type: number
               description: Seconds.
           additionalProperties: true
-        error:
-          description: Present when `status` is `failed`.
-          type: object
-          properties:
-            code: { type: string }
-            message: { type: string }
-
     # ── Uploads ──────────────────────────────────────────────────────────────
 
     UploadRequest:
