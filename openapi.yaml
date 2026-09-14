@@ -173,7 +173,7 @@ paths:
   /v1/generations/{id}/events:
     get:
       tags: [generations]
-      operationId: streamGeneration
+      operationId: getGenerationEvents
       summary: Subscribe to generation events (SSE)
       description: |
         Server-sent events for the generation.
@@ -182,6 +182,7 @@ paths:
         | event      | payload schema | description |
         |------------|----------------|-------------|
         | `progress` | [ProgressEvent](#/components/schemas/ProgressEvent) — step progress | Step progress for progress bars |
+        | `preview`  | [PreviewEvent](#/components/schemas/PreviewEvent) — disposable glimpse | In-progress preview (capability `previews`) |
         | `complete` | Full [Generation](#/components/schemas/Generation) resource | Generation finished |
         | `error`    | `{code, message}` | Generation failed |
       parameters:
@@ -195,26 +196,63 @@ paths:
                 type: string
                 description: |
                   Sequence of SSE frames. Each frame's `data` field is a JSON document
-                  matching ProgressEvent, Generation, or an error object
+                  matching ProgressEvent, PreviewEvent, Generation, or an error object
                   according to its `event` field.
               examples:
                 stream:
-                  summary: Progress and completion
+                  summary: Progress, preview, and completion
                   value: |
                     event: progress
                     data: {"step": 5, "total_steps": 28, "fraction": 0.18}
 
+                    event: preview
+                    data: {"output": "image", "url": "https://…/preview_step5.webp", "media_type": "image/webp", "step": 5}
+
                     event: progress
                     data: {"step": 14, "total_steps": 28, "fraction": 0.50}
+
+                    event: preview
+                    data: {"output": "image", "url": "https://…/preview_step14.webp", "media_type": "image/webp", "step": 14}
 
                     event: progress
                     data: {"step": 28, "total_steps": 28, "fraction": 1.0}
 
                     event: complete
-                    data: {"id": "gen_7f3a", "model": "black-forest-labs/flux.2", "status": "complete", "outputs": [{"type": "image", "url": "https://…/out.png", "width": 1024, "height": 1024}], "seed": 42, "usage": {"compute_seconds": 3.2}}
+                    data: {"id": "gen_7f3a", "model": "black-forest-labs/flux.2", "status": "complete", "outputs": {"image": [{"url": "https://…/out.png", "media_type": "image/png", "width": 1024, "height": 1024}]}, "seed": 42, "usage": {"compute_seconds": 3.2}}
 
                     event: error
                     data: {"code": "internal", "message": "generation failed"}
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/generations/{id}/outputs/{name}/stream:
+    get:
+      tags: [generations]
+      operationId: streamGenerationOutput
+      summary: Stream a media output
+      description: |
+        Append-only byte stream of the encoded output — a fragmented MP4, a growing
+        WAV — written as the model decodes, so standard media elements and players
+        consume it while generation is still running. The server MUST NOT write
+        bytes it would later retract, and the completed stream MUST be identical in
+        content to the final output artifact. Capability `stream`; the output must
+        declare `streamable` in the manifest.
+      parameters:
+        - $ref: "#/components/parameters/GenerationId"
+        - name: name
+          in: path
+          required: true
+          description: Name of an output declared `streamable` in the manifest.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The growing media file, in the output's declared `streamable.media_type`.
+          content:
+            "*/*":
+              schema:
+                type: string
+                format: binary
         "404":
           $ref: "#/components/responses/NotFound"
 
@@ -706,7 +744,7 @@ components:
       properties:
         model:
           type: string
-          description: Model id, e.g. `black-forest-labs/flux.2`.
+          description: Model id, e.g. `lightricks/ltx-2.5`.
         inputs:
           type: object
           description: |
@@ -913,3 +951,29 @@ components:
           minimum: 0
           maximum: 1
           description: Overall completed fraction.
+
+    PreviewEvent:
+      type: object
+      description: |
+        `event: preview` — a disposable in-progress glimpse (e.g. an intermediate
+        denoising frame). Superseded by later previews; never authoritative.
+        Capability `previews`.
+      required: [output]
+      properties:
+        output:
+          type: string
+          description: Output name this preview relates to.
+        url:
+          type: string
+          format: uri
+          description: Preview URL. Short-lived.
+        base64:
+          type: string
+          contentEncoding: base64
+          description: Inline alternative to `url`.
+        media_type:
+          type: string
+          description: Media type of the preview, e.g. `image/webp`.
+        step:
+          type: integer
+          description: Denoising step the preview was taken at.
