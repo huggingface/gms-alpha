@@ -11,7 +11,7 @@ info:
     this document formalizes its wire shapes.
 
     Required endpoints: model listing, model discovery, generation create/get,
-    cancel. Everything else is capability-gated and advertised under
+    cancel, delete. Everything else is capability-gated and advertised under
     `server.capabilities`: `sse`, `previews`, `stream`,
     `presigned_upload`, `wait`.
   license:
@@ -187,6 +187,25 @@ paths:
         | `error`    | `{code, message}` | Generation failed |
       parameters:
         - $ref: "#/components/parameters/GenerationId"
+        - name: previews
+          in: query
+          required: false
+          description: |
+            Opt in to `preview` events. When `true` and the server advertises the
+            `previews` capability, the stream includes disposable in-progress
+            previews. When omitted or `false`, no preview events are sent.
+          schema:
+            type: boolean
+            default: false
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: |
+            Standard SSE reconnection header. If the connection drops, the client
+            resends the last received `id:` field; the server replays events after
+            that point.
+          schema:
+            type: string
       responses:
         "200":
           description: An SSE stream (`event:`/`data:` frames; `data` is JSON per the event payload schemas above).
@@ -224,6 +243,8 @@ paths:
                     data: {"code": "internal", "message": "generation failed"}
         "404":
           $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/CapabilityRequired"
 
   /v1/generations/{id}/outputs/{name}/stream:
     get:
@@ -255,6 +276,8 @@ paths:
                 format: binary
         "404":
           $ref: "#/components/responses/NotFound"
+        "501":
+          $ref: "#/components/responses/CapabilityRequired"
 
   /v1/uploads:
     post:
@@ -822,6 +845,9 @@ components:
           type: number
           description: Seconds.
         fps: { type: number }
+        sample_rate:
+          type: integer
+          description: Audio sample rate in Hz.
 
     Generation:
       type: object
@@ -861,6 +887,7 @@ components:
             compute_seconds:
               type: number
               description: Seconds.
+          additionalProperties: true
         error:
           description: Present when `status` is `failed`.
           type: object
