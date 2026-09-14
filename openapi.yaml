@@ -859,12 +859,20 @@ components:
           type: string
         model:
           type: string
+        revision:
+          type: ["string", "null"]
+          description: Model revision the server ran, e.g. a commit hash. `null` if the server does not track it.
         status:
           type: string
           enum: [queued, generating, complete, failed, canceled]
         created_at:
           type: string
           format: date-time
+        progress:
+          description: Latest step snapshot while `status` is `generating`, `null` otherwise.
+          oneOf:
+            - $ref: "#/components/schemas/ProgressEvent"
+            - type: "null"
         outputs:
           type: object
           description: |
