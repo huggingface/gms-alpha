@@ -863,6 +863,9 @@ components:
         status:
           type: string
           enum: [queued, generating, complete, failed, canceled]
+        created_at:
+          type: string
+          format: date-time
         outputs:
           type: object
           description: |
