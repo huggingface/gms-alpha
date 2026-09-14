@@ -330,7 +330,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     CapabilityRequired:
-      description: The server does not advertise the capability this endpoint requires (`capability_required`).
+      description: The server does not advertise the capability this endpoint requires (`not_implemented`).
       content:
         application/json:
           schema:
@@ -960,9 +960,10 @@ components:
                 - not_found
                 - rate_limited
                 - internal
+                - not_implemented
               description: |
                 Closed set. HTTP mapping: invalid_request 400; not_found 404;
-                rate_limited 429; internal 5xx.
+                rate_limited 429; internal 5xx; not_implemented 501.
 
             message:
               type: string
