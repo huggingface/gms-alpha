@@ -806,8 +806,7 @@ components:
           description: Number of outputs to generate.
         output_format:
           type: string
-          enum: [png, jpeg, webp, mp4, wav, flac]
-          description: Output encoding format.
+          description: Output media type, e.g. `image/png`, `video/mp4`, `audio/flac`.
         response_format:
           type: string
           enum: [url, b64_json]
