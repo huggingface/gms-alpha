@@ -52,6 +52,11 @@
           "max": 10.0,
           "description": "Embedded (distilled) guidance signal; no negative condition."
         },
+        "guidance_type": {
+          "type": "string",
+          "enum": ["distilled"],
+          "default": "distilled"
+        },
         "seed": {"type": "integer"},
         "num_outputs": {
           "type": "integer",
@@ -118,6 +123,11 @@
           "min": 1.0,
           "max": 10.0,
           "description": "Embedded (distilled) guidance signal; no negative condition."
+        },
+        "guidance_type": {
+          "type": "string",
+          "enum": ["distilled"],
+          "default": "distilled"
         },
         "seed": {"type": "integer"},
         "num_outputs": {

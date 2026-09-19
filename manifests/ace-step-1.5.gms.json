@@ -49,6 +49,11 @@
           "min": 1.0,
           "max": 15.0
         },
+        "guidance_type": {
+          "type": "string",
+          "enum": ["cfg"],
+          "default": "cfg"
+        },
         "seed": {"type": "integer"},
         "shift": {
           "type": "number",
@@ -141,6 +146,11 @@
           "min": 1.0,
           "max": 15.0
         },
+        "guidance_type": {
+          "type": "string",
+          "enum": ["cfg"],
+          "default": "cfg"
+        },
         "strength": {
           "type": "number",
           "default": 0.8,
@@ -217,6 +227,11 @@
           "default": 7.0,
           "min": 1.0,
           "max": 15.0
+        },
+        "guidance_type": {
+          "type": "string",
+          "enum": ["cfg"],
+          "default": "cfg"
         },
         "strength": {
           "type": "number",

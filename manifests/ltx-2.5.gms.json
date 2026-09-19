@@ -79,6 +79,11 @@
           "min": 1.0,
           "max": 10.0
         },
+        "guidance_type": {
+          "type": "string",
+          "enum": ["cfg", "distilled"],
+          "default": "cfg"
+        },
         "seed": {"type": "integer"},
         "stg_scale": {
           "type": "number",
@@ -218,6 +223,11 @@
           "default": 3.0,
           "min": 1.0,
           "max": 10.0
+        },
+        "guidance_type": {
+          "type": "string",
+          "enum": ["cfg", "distilled"],
+          "default": "cfg"
         },
         "seed": {"type": "integer"},
         "stg_scale": {

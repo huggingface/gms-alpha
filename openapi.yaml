@@ -525,7 +525,7 @@ components:
           type: object
           description: |
             All model parameters as a flat map of name → constraint or schema.
-            Core vocabulary names (seed, steps, guidance_scale, width, height,
+            Core vocabulary names (seed, steps, guidance_scale, guidance_type, width, height,
             aspect_ratio, duration, fps, num_outputs, strength) and model-specific
             parameters live together. Core names use `ParamSpec` constraints;
             model-specific names use the GMS parameter schema dialect.
@@ -583,7 +583,7 @@ components:
       type: object
       description: |
         Constraints on one core-vocabulary parameter. Type and meaning are pinned
-        by the ten-name core vocabulary (seed, steps, guidance_scale, width, height,
+        by the core vocabulary (seed, steps, guidance_scale, guidance_type, width, height,
         aspect_ratio, duration, fps, num_outputs, strength); only per-model constraints
         appear here.
       properties:
@@ -743,7 +743,7 @@ components:
           type: object
           description: |
             All model parameters as a flat object. Core vocabulary names
-            (seed, steps, guidance_scale, width, height, aspect_ratio, duration,
+            (seed, steps, guidance_scale, guidance_type, width, height, aspect_ratio, duration,
             fps, num_outputs, strength) and model-specific parameters live here together.
             The manifest defines valid names and constraints per task.
           additionalProperties: true

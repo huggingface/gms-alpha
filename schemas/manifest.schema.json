@@ -84,8 +84,8 @@
     },
 
     "coreParamName": {
-      "description": "The ten-name core vocabulary of gms/0.1.",
-      "enum": ["seed", "steps", "guidance_scale", "width", "height", "aspect_ratio", "duration", "fps", "num_outputs", "strength"]
+      "description": "The core vocabulary of gms/0.1.",
+      "enum": ["seed", "steps", "guidance_scale", "guidance_type", "width", "height", "aspect_ratio", "duration", "fps", "num_outputs", "strength"]
     },
 
     "paramSpec": {
