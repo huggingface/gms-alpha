@@ -50,7 +50,7 @@
             "fps": 24,
             "snap": "nearest"
           },
-          "description": "Seconds; mapped to the 8k+1 frame lattice at 24 fps. Omit to let the model choose. Snapped value reported in resolved.params."
+          "description": "Seconds; mapped to the 8k+1 frame lattice at 24 fps. Omit to let the model choose. The delivered length is reported in the output's duration."
         },
         "width": {
           "type": "integer",
@@ -150,7 +150,7 @@
             "audio_guidance_scale": 1.0
           }
         }
-      },
+      }
     },
     "image_to_video": {
       "description": "Joint video+audio generation conditioned on a keyframe image.",
@@ -297,7 +297,7 @@
             "audio_guidance_scale": 1.0
           }
         }
-      },
+      }
     }
   },
   "adapters": {

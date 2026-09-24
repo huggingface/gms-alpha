@@ -7,7 +7,7 @@ info:
     GMS defines how clients discover what image, video, and audio generation
     models can do (the **manifest**, served inside a discovery document) and how
     they request generations from them (the **generation resource** and its
-    lifecycle). The prose specification (`specification.html`) is normative;
+    lifecycle). The prose specification (`index.html`) is normative;
     this document formalizes its wire shapes.
 
     Required endpoints: model listing, model discovery, generation create/get,
@@ -302,8 +302,11 @@ paths:
       summary: Request a presigned upload
       description: |
         Requests a presigned upload for large inputs (capability `presigned_upload`).
-        The client PUTs the bytes to `url`, then supplies `{"upload_id": …}` as a
-        media value in a generation request.
+        The client PUTs the bytes to `upload_url`, then passes `url` as an ordinary
+        URL media value in a generation request.
+
+        Optional: a server that does not want to store user data omits the
+        capability, and clients supply their own URLs or inline base64.
       requestBody:
         required: true
         content:
@@ -338,7 +341,7 @@ components:
 
   responses:
     NotFound:
-      description: No such resource (`model_not_found` / `not_found`).
+      description: No such resource (`not_found`).
       content:
         application/json:
           schema:
@@ -436,7 +439,7 @@ components:
             under the `inputs` key, disabled optional inputs
             (e.g. `{"inputs": {"negative_prompt": false}}`). Only optional inputs
             may be disabled — never required ones. A request supplying a value for
-            a disabled input fails 422 `disabled_input`. A server may tighten,
+            a disabled input fails 400 `invalid_request`. A server may tighten,
             never loosen or restructure.
           additionalProperties:
             type: object
@@ -459,7 +462,7 @@ components:
               description: Maximum adapters per request.
             sources:
               type: array
-              description: Ref schemes this server fetches, e.g. ["hf", "https"].
+              description: URI schemes this server fetches, e.g. ["hf", "https"].
               items: { type: string }
 
     Manifest:
@@ -468,7 +471,7 @@ components:
         The canonical `gms.json` — the complete machine-readable description of one
         model: tasks, inputs/outputs, parameters, stages, adapter support. A
         **model artifact**: it travels with the weights, is the same on every host,
-        and carries no server-level fields (no canonical, no capabilities).
+        and carries no server-level fields (no provenance, no capabilities).
         Normative JSON Schema: `schemas/manifest.schema.json`.
       required: [id]
       properties:
@@ -567,9 +570,6 @@ components:
           description: Parameter schemas (GMS dialect) for per-item metadata (e.g. fps, sample_rate on reference media).
         active_when:
           $ref: "#/components/schemas/ActiveWhen"
-        window_out_of_bounds:
-          type: boolean
-          description: Inputs accepting generation references — whether a reference window may extend beyond the source bounds (extension).
         streamable:
           type: object
           description: Outputs — supports progressive media streaming (capability `stream`).
@@ -612,7 +612,7 @@ components:
       description: |
         Condition under which an input or parameter is honored. Servers MUST reject
         a request supplying a value for an inactive input or parameter
-        (code `inactive_parameter`).
+        (code `invalid_request`).
       oneOf:
         - type: object
           required: [parameter]
@@ -644,7 +644,7 @@ components:
           type: string
           enum: [nearest, up, reject]
           default: nearest
-          description: Policy for off-lattice values. `reject` fails validation with `off_lattice`.
+          description: Policy for off-lattice values. `reject` fails validation with `invalid_request`.
       additionalProperties: true
 
     # ── Values ───────────────────────────────────────────────────────────────
@@ -855,14 +855,17 @@ components:
 
     Upload:
       type: object
-      description: A presigned upload slot. PUT the bytes to `url`, then reference `upload_id` as a media value.
-      required: [upload_id, url, expires_at]
+      description: A presigned upload slot. PUT the bytes to `upload_url`, then pass `url` as a URL media value.
+      required: [upload_url, url, expires_at]
       properties:
-        upload_id: { type: string }
-        url:
+        upload_url:
           type: string
           format: uri
           description: Presigned destination for the client's PUT.
+        url:
+          type: string
+          format: uri
+          description: Regular URL of the uploaded file, usable as a URL media value once the PUT completes.
         method:
           type: string
           default: PUT
@@ -873,6 +876,7 @@ components:
         expires_at:
           type: string
           format: date-time
+          description: When `upload_url` and `url` stop being valid.
 
     # ── Errors ───────────────────────────────────────────────────────────────
 

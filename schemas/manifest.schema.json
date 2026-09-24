@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://generativemediaspec.org/schemas/gms-0.1/manifest.schema.json",
   "title": "GMS Manifest",
-  "description": "The gms.json manifest: the complete machine-readable description of one model — tasks, inputs/outputs, parameters, and adapter support. A model artifact that travels with the weights and is served verbatim inside the discovery response's `manifest` field (hash verification is a byte comparison). Server-level concerns — canonical provenance, capabilities, limits — live in the discovery wrapper, never in this document.",
+  "description": "The gms.json manifest: the complete machine-readable description of one model — tasks, inputs/outputs, parameters, and adapter support. A model artifact that travels with the weights and is served verbatim inside the discovery response's `manifest` field (hash verification is a byte comparison). Server-level concerns — provenance (source, hash), capabilities, limits — live in the discovery wrapper, never in this document.",
   "type": "object",
   "required": ["id"],
   "properties": {
@@ -27,7 +27,7 @@
     },
     "adapters": {
       "type": "object",
-      "description": "What is true of the model: the adapter kinds that apply to it (lora, embedding, …) and their valid targets. Server-side limits — whether adapters are applied at all (capability \"adapters\"), how many per request, which ref schemes are fetched — live in the discovery overlay's server.adapters, never here.",
+      "description": "What is true of the model: the adapter types that apply to it (lora, …) and their valid targets. Server-side limits — whether adapters are applied at all (capability \"adapters\"), how many per request, which URI schemes are fetched — live in the discovery overlay's server.adapters, never here.",
       "additionalProperties": {
         "type": "object",
         "properties": {
@@ -77,7 +77,7 @@
           "type": "object",
           "description": "Named parameter bundles. Model-author recommended recipes. The reserved `default` preset may be the empty object.",
           "additionalProperties": { "$ref": "#/$defs/preset" }
-        },
+        }
       },
       "patternProperties": { "^x-": true },
       "additionalProperties": false
@@ -176,7 +176,7 @@
     },
 
     "activeWhen": {
-      "description": "Condition under which an input or parameter is honored. Comparisons on a single parameter, or an all-of list. Servers MUST reject values supplied for inactive inputs/parameters (code inactive_parameter).",
+      "description": "Condition under which an input or parameter is honored. Comparisons on a single parameter, or an all-of list. Servers MUST reject values supplied for inactive inputs/parameters (code invalid_request).",
       "oneOf": [
         {
           "type": "object",
@@ -223,10 +223,6 @@
           "additionalProperties": { "$ref": "#/$defs/scalarParamSchema" }
         },
         "active_when": { "$ref": "#/$defs/activeWhen" },
-        "window_out_of_bounds": {
-          "type": "boolean",
-          "description": "Inputs accepting generation references: whether a reference window may extend beyond the source bounds (extension)."
-        },
         "streamable": {
           "type": "object",
           "description": "Outputs: this output supports progressive media streaming (capability stream).",
@@ -253,7 +249,7 @@
         }
       },
       "additionalProperties": false
-    },
+    }
 
   }
 }
