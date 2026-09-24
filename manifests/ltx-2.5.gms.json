@@ -1,5 +1,4 @@
 {
-  "spec": "gms/0.1",
   "id": "lightricks/ltx-2.5",
   "modalities": {
     "in": [
@@ -10,18 +9,18 @@
       "audio"
     ]
   },
-  "operations": {
+  "tasks": {
     "text_to_video": {
       "description": "Joint video+audio generation from text.",
       "inputs": {
         "prompt": {
-          "type": "prompt",
+          "type": "text",
           "required": true
         },
         "negative_prompt": {
-          "type": "prompt",
+          "type": "text",
           "active_when": {
-            "param": "guidance_scale",
+            "parameter": "guidance_scale",
             "gt": 1
           },
           "description": "Negative condition; honored only while CFG is active."
@@ -40,155 +39,130 @@
           "description": "The audio track alone, for clients that want it separately."
         }
       },
-      "params": {
-        "core": {
-          "duration": {
-            "min": 1,
-            "max": 20,
-            "auto": true,
-            "lattice": {
-              "frames": "8k+1",
-              "fps": 24,
-              "snap": "nearest"
-            },
-            "description": "Seconds; mapped to the 8k+1 frame lattice at 24 fps. Omit to let the model choose. Snapped value reported in resolved.params."
+      "parameters": {
+        "duration": {
+          "type": "number",
+          "min": 1,
+          "max": 20,
+          "auto": true,
+          "lattice": {
+            "frames": "8k+1",
+            "fps": 24,
+            "snap": "nearest"
           },
-          "width": {
-            "default": 768,
-            "min": 512,
-            "max": 1536,
-            "multiple_of": 64
-          },
-          "height": {
-            "default": 512,
-            "min": 512,
-            "max": 1536,
-            "multiple_of": 64
-          },
-          "steps": {
-            "default": 30,
-            "min": 1,
-            "max": 100
-          },
-          "guidance_scale": {
-            "kind": "cfg",
-            "default": 3.0,
-            "min": 1.0,
-            "max": 10.0
-          },
-          "seed": {}
+          "description": "Seconds; mapped to the 8k+1 frame lattice at 24 fps. Omit to let the model choose. Snapped value reported in resolved.params."
         },
-        "custom": {
-          "stg_scale": {
-            "type": "number",
-            "minimum": 0.0,
-            "maximum": 4.0,
-            "default": 1.0,
-            "description": "Spatio-temporal guidance, applied independently of guidance_scale. Set 0 for distilled checkpoints."
-          },
-          "modality_scale": {
-            "type": "number",
-            "minimum": 0.0,
-            "maximum": 10.0,
-            "default": 3.0,
-            "description": "Cross-modality (video/audio coupling) guidance scale."
-          },
-          "audio_guidance_scale": {
-            "type": "number",
-            "minimum": 0.0,
-            "maximum": 15.0,
-            "default": 7.0,
-            "description": "CFG scale for the audio branch."
-          },
-          "guidance_rescale": {
-            "type": "number",
-            "minimum": 0.0,
-            "maximum": 1.0,
-            "default": 0.7,
-            "description": "Rescale factor applied after guidance to limit over-exposure."
-          },
-          "video_decoder": {
-            "type": "string",
-            "enum": [
-              "conv",
-              "diffusion"
-            ],
-            "default": "conv",
-            "description": "Latent-to-pixel decoder: fast convolutional, or slower diffusion decoder with finer texture."
-          },
-          "enhance_prompt": {
-            "type": "boolean",
-            "default": false,
-            "description": "Run the prompt-enhancement stage before generating."
-          }
+        "width": {
+          "type": "integer",
+          "default": 768,
+          "min": 512,
+          "max": 1536,
+          "multiple_of": 64
+        },
+        "height": {
+          "type": "integer",
+          "default": 512,
+          "min": 512,
+          "max": 1536,
+          "multiple_of": 64
+        },
+        "steps": {
+          "type": "integer",
+          "default": 30,
+          "min": 1,
+          "max": 100
+        },
+        "guidance_scale": {
+          "type": "number",
+          "description": "Classifier-free guidance scale over a negative condition.",
+          "default": 3.0,
+          "min": 1.0,
+          "max": 10.0
+        },
+        "guidance_type": {
+          "type": "string",
+          "enum": ["cfg", "distilled"],
+          "default": "cfg"
+        },
+        "seed": {"type": "integer"},
+        "stg_scale": {
+          "type": "number",
+          "min": 0.0,
+          "max": 4.0,
+          "default": 1.0,
+          "description": "Spatio-temporal guidance, applied independently of guidance_scale. Set 0 for distilled checkpoints."
+        },
+        "modality_scale": {
+          "type": "number",
+          "min": 0.0,
+          "max": 10.0,
+          "default": 3.0,
+          "description": "Cross-modality (video/audio coupling) guidance scale."
+        },
+        "audio_guidance_scale": {
+          "type": "number",
+          "min": 0.0,
+          "max": 15.0,
+          "default": 7.0,
+          "description": "CFG scale for the audio branch."
+        },
+        "guidance_rescale": {
+          "type": "number",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.7,
+          "description": "Rescale factor applied after guidance to limit over-exposure."
+        },
+        "video_decoder": {
+          "type": "string",
+          "enum": [
+            "conv",
+            "diffusion"
+          ],
+          "default": "conv",
+          "description": "Latent-to-pixel decoder: fast convolutional, or slower diffusion decoder with finer texture."
+        },
+        "enhance_prompt": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run the prompt-enhancement stage before generating."
         }
       },
       "presets": {
         "default": {},
         "fast": {
-          "description": "Fewer steps, convolutional decoder.",
-          "params": {
+          "parameters": {
             "steps": 20,
-            "custom": {
-              "video_decoder": "conv"
-            }
+            "video_decoder": "conv"
           }
         },
         "quality": {
-          "description": "Full schedule with the diffusion decoder.",
-          "params": {
+          "parameters": {
             "steps": 40,
-            "custom": {
-              "video_decoder": "diffusion"
-            }
+            "video_decoder": "diffusion"
           }
         },
         "distilled": {
-          "description": "8-step distilled recipe: guidance mechanisms disabled, one unguided pass per step. Distilled checkpoints degrade badly if the base guidance defaults stay on.",
-          "params": {
+          "parameters": {
             "steps": 8,
             "guidance_scale": 1.0,
-            "custom": {
-              "stg_scale": 0.0,
-              "audio_guidance_scale": 1.0
-            }
+            "stg_scale": 0.0,
+            "audio_guidance_scale": 1.0
           }
         }
       },
-      "stages": [
-        {
-          "id": "prompt_enhance",
-          "kind": "prompt_rewrite"
-        },
-        {
-          "id": "denoise_base",
-          "kind": "denoise"
-        },
-        {
-          "id": "upsample",
-          "kind": "upsample"
-        },
-        {
-          "id": "denoise_refine",
-          "kind": "denoise"
-        },
-        {
-          "id": "decode",
-          "kind": "decode"
-        }
-      ]
     },
     "image_to_video": {
       "description": "Joint video+audio generation conditioned on a keyframe image.",
       "inputs": {
         "prompt": {
-          "type": "prompt",
+          "type": "text",
           "required": true
         },
         "negative_prompt": {
-          "type": "prompt",
+          "type": "text",
           "active_when": {
-            "param": "guidance_scale",
+            "parameter": "guidance_scale",
             "gt": 1
           }
         },
@@ -211,142 +185,119 @@
           "description": "The audio track alone, for clients that want it separately."
         }
       },
-      "params": {
-        "core": {
-          "duration": {
-            "min": 1,
-            "max": 20,
-            "auto": true,
-            "lattice": {
-              "frames": "8k+1",
-              "fps": 24,
-              "snap": "nearest"
-            }
-          },
-          "width": {
-            "default": 768,
-            "min": 512,
-            "max": 1536,
-            "multiple_of": 64
-          },
-          "height": {
-            "default": 512,
-            "min": 512,
-            "max": 1536,
-            "multiple_of": 64
-          },
-          "steps": {
-            "default": 30,
-            "min": 1,
-            "max": 100
-          },
-          "guidance_scale": {
-            "kind": "cfg",
-            "default": 3.0,
-            "min": 1.0,
-            "max": 10.0
-          },
-          "seed": {}
-        },
-        "custom": {
-          "stg_scale": {
-            "type": "number",
-            "minimum": 0.0,
-            "maximum": 4.0,
-            "default": 1.0
-          },
-          "modality_scale": {
-            "type": "number",
-            "minimum": 0.0,
-            "maximum": 10.0,
-            "default": 3.0
-          },
-          "audio_guidance_scale": {
-            "type": "number",
-            "minimum": 0.0,
-            "maximum": 15.0,
-            "default": 7.0
-          },
-          "guidance_rescale": {
-            "type": "number",
-            "minimum": 0.0,
-            "maximum": 1.0,
-            "default": 0.7
-          },
-          "video_decoder": {
-            "type": "string",
-            "enum": [
-              "conv",
-              "diffusion"
-            ],
-            "default": "conv"
-          },
-          "enhance_prompt": {
-            "type": "boolean",
-            "default": false,
-            "description": "Run the prompt-enhancement stage before generating."
-          },
-          "image_crf": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 51,
-            "default": 33,
-            "description": "Compression (CRF) applied to the conditioning image before encoding, matching the training distribution of compressed keyframes."
+      "parameters": {
+        "duration": {
+          "type": "number",
+          "min": 1,
+          "max": 20,
+          "auto": true,
+          "lattice": {
+            "frames": "8k+1",
+            "fps": 24,
+            "snap": "nearest"
           }
+        },
+        "width": {
+          "type": "integer",
+          "default": 768,
+          "min": 512,
+          "max": 1536,
+          "multiple_of": 64
+        },
+        "height": {
+          "type": "integer",
+          "default": 512,
+          "min": 512,
+          "max": 1536,
+          "multiple_of": 64
+        },
+        "steps": {
+          "type": "integer",
+          "default": 30,
+          "min": 1,
+          "max": 100
+        },
+        "guidance_scale": {
+          "type": "number",
+          "description": "Classifier-free guidance scale over a negative condition.",
+          "default": 3.0,
+          "min": 1.0,
+          "max": 10.0
+        },
+        "guidance_type": {
+          "type": "string",
+          "enum": ["cfg", "distilled"],
+          "default": "cfg"
+        },
+        "seed": {"type": "integer"},
+        "stg_scale": {
+          "type": "number",
+          "min": 0.0,
+          "max": 4.0,
+          "default": 1.0
+        },
+        "modality_scale": {
+          "type": "number",
+          "min": 0.0,
+          "max": 10.0,
+          "default": 3.0
+        },
+        "audio_guidance_scale": {
+          "type": "number",
+          "min": 0.0,
+          "max": 15.0,
+          "default": 7.0
+        },
+        "guidance_rescale": {
+          "type": "number",
+          "min": 0.0,
+          "max": 1.0,
+          "default": 0.7
+        },
+        "video_decoder": {
+          "type": "string",
+          "enum": [
+            "conv",
+            "diffusion"
+          ],
+          "default": "conv"
+        },
+        "enhance_prompt": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run the prompt-enhancement stage before generating."
+        },
+        "image_crf": {
+          "type": "integer",
+          "min": 0,
+          "max": 51,
+          "default": 33,
+          "description": "Compression (CRF) applied to the conditioning image before encoding, matching the training distribution of compressed keyframes."
         }
       },
       "presets": {
         "default": {},
         "fast": {
-          "params": {
+          "parameters": {
             "steps": 20,
-            "custom": {
-              "video_decoder": "conv"
-            }
+            "video_decoder": "conv"
           }
         },
         "quality": {
-          "params": {
+          "parameters": {
             "steps": 40,
-            "custom": {
-              "video_decoder": "diffusion"
-            }
+            "video_decoder": "diffusion"
           }
         },
         "distilled": {
-          "description": "8-step distilled recipe: guidance mechanisms disabled, one unguided pass per step.",
-          "params": {
+          "parameters": {
             "steps": 8,
             "guidance_scale": 1.0,
-            "custom": {
-              "stg_scale": 0.0,
-              "audio_guidance_scale": 1.0
-            }
+            "stg_scale": 0.0,
+            "audio_guidance_scale": 1.0
           }
         }
       },
-      "stages": [
-        {
-          "id": "prompt_enhance",
-          "kind": "prompt_rewrite"
-        },
-        {
-          "id": "denoise_base",
-          "kind": "denoise"
-        },
-        {
-          "id": "upsample",
-          "kind": "upsample"
-        },
-        {
-          "id": "denoise_refine",
-          "kind": "denoise"
-        },
-        {
-          "id": "decode",
-          "kind": "decode"
-        }
-      ]
     }
   },
   "adapters": {
