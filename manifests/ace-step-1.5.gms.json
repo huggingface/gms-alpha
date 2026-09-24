@@ -98,16 +98,15 @@
             "guidance_scale": 7.5
           }
         }
-      },
+      }
     },
     "repaint": {
-      "description": "Regenerate a region of an existing track while preserving the rest. The source is typically a windowed generation reference.",
+      "description": "Regenerate a region of an existing track while preserving the rest.",
       "inputs": {
         "source": {
           "type": "audio",
           "required": true,
-          "window_out_of_bounds": true,
-          "description": "The track to repaint. A generation reference with a time window ({start, end} seconds) selects the region to regenerate; a window past the source end extends the track."
+          "description": "The track to repaint. To build on an earlier generation, pass its output URL."
         },
         "caption": {
           "type": "text",
@@ -156,6 +155,17 @@
           "default": 0.8,
           "description": "How far the repainted region departs from the source."
         },
+        "repainting_start": {
+          "type": "number",
+          "min": 0,
+          "default": 0,
+          "description": "Start of the region to regenerate, in seconds."
+        },
+        "repainting_end": {
+          "type": "number",
+          "min": 0,
+          "description": "End of the region to regenerate, in seconds. Omit to repaint to the end of the source; a value past the source end extends the track."
+        },
         "seed": {"type": "integer"},
         "shift": {
           "type": "number",
@@ -181,7 +191,7 @@
             "5/4"
           ]
         }
-      },
+      }
     },
     "cover": {
       "description": "Re-render a track in a new style described by the caption, keeping its structure and melody.",
@@ -263,7 +273,7 @@
             "5/4"
           ]
         }
-      },
+      }
     }
   },
   "adapters": {

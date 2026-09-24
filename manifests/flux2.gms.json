@@ -71,7 +71,7 @@
           "default": 0.15,
           "description": "Temperature for the model's built-in VLM prompt upsampler. 0 disables sampling variance."
         }
-      },
+      }
     },
     "image_to_image": {
       "description": "Text-to-image generation conditioned on reference images.",
@@ -143,7 +143,7 @@
           "default": 0.15,
           "description": "Temperature for the model's built-in VLM prompt upsampler. 0 disables sampling variance."
         }
-      },
+      }
     }
   },
   "adapters": {
