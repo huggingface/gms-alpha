@@ -2,7 +2,7 @@
 
 An open HTTP API for serving image, video, and audio generation models. Any GMS client works with any GMS server, and a model exposes the same interface everywhere it is hosted.
 
-**Status: draft `gms/0.1` — internal.** The full specification is [`index.html`](index.html), the reasoning behind it is [`design.html`](design.html), and the machine-readable API definition is [`openapi.yaml`](openapi.yaml).
+**Status: draft `gms/0.1`.** The full specification is [`index.html`](index.html), the reasoning behind it is [`design.html`](design.html), and the machine-readable API definition is [`openapi.yaml`](openapi.yaml).
 
 Everything follows one loop: discover what a model can do, generate, follow along while it runs, and read the results.
 
