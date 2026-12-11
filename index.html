@@ -338,8 +338,7 @@ footer.doc-footer {
           <span class="k">"width"</span>:  { <span class="k">"type"</span>: <span class="s">"integer"</span>, <span class="k">"default"</span>: 1024, <span class="k">"min"</span>: 256, <span class="k">"max"</span>: 2048, <span class="k">"multiple_of"</span>: 16 },
           <span class="k">"height"</span>: { <span class="k">"type"</span>: <span class="s">"integer"</span>, <span class="k">"default"</span>: 1024, <span class="k">"min"</span>: 256, <span class="k">"max"</span>: 2048, <span class="k">"multiple_of"</span>: 16 },
           <span class="k">"steps"</span>:  { <span class="k">"type"</span>: <span class="s">"integer"</span>, <span class="k">"default"</span>: 50, <span class="k">"min"</span>: 1, <span class="k">"max"</span>: 100 },
-          <span class="k">"guidance_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"default"</span>: 4.0, <span class="k">"min"</span>: 1.0, <span class="k">"max"</span>: 10.0 },
-          <span class="k">"guidance_type"</span>:  { <span class="k">"type"</span>: <span class="s">"string"</span>, <span class="k">"enum"</span>: [<span class="s">"distilled"</span>], <span class="k">"default"</span>: <span class="s">"distilled"</span> },
+          <span class="k">"embedded_guidance_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"default"</span>: 4.0, <span class="k">"min"</span>: 1.0, <span class="k">"max"</span>: 10.0 },
           <span class="k">"seed"</span>: { <span class="k">"type"</span>: <span class="s">"integer"</span> },
           <span class="k">"num_outputs"</span>: { <span class="k">"type"</span>: <span class="s">"integer"</span>, <span class="k">"default"</span>: 1, <span class="k">"min"</span>: 1, <span class="k">"max"</span>: 4 },
           <span class="k">"caption_upsample_temperature"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"min"</span>: 0, <span class="k">"max"</span>: 1, <span class="k">"default"</span>: 0.15,
@@ -422,7 +421,7 @@ event: error      <span class="c">→ the generation failed</span></code></pre>
 
 <h2 id="conformance">Conformance</h2>
 <p>The key words MUST, MUST NOT, SHOULD, and MAY are to be interpreted as described in RFC 2119. The specification is versioned as <code>gms/MAJOR.MINOR</code>; servers declare the version they implement in every discovery response under <code>spec</code>.</p>
-<p>A conforming server MUST implement: model listing, model discovery, generation create, generation get, cancel, and delete. Everything else is capability-gated and advertised under <code>server.capabilities</code>: <code>sse</code> (the events endpoint), <code>previews</code>, <code>stream</code> (the output stream endpoint), <code>presigned_upload</code> (the uploads endpoint), <code>wait</code> (synchronous waiting on create), and <code>adapters</code> (applying LoRAs and other adapters). An endpoint or feature whose capability is not advertised fails with <code>501 not_implemented</code>. Clients conform to one of two <a href="#profiles">profiles</a>.</p>
+<p>A conforming server MUST implement: model listing, model discovery, generation create, generation get, cancel, and delete. Everything else is capability-gated and advertised under <code>server.capabilities</code>: <code>sse</code> (the events endpoint), <code>previews</code>, <code>stream</code> (the output stream endpoint), <code>presigned_upload</code> (the uploads endpoint), <code>wait</code> (synchronous waiting on create), and <code>adapters</code> (applying LoRAs and other adapters), and <code>reproducible</code> (see <a href="#reproducibility">Reproducibility</a>). An endpoint or feature whose capability is not advertised fails with <code>501 not_implemented</code>. Clients conform to one of two <a href="#profiles">profiles</a>.</p>
 
 <h2 id="endpoints">Endpoints</h2>
 <div class="table-wrap"><table>
@@ -444,9 +443,9 @@ event: error      <span class="c">→ the generation failed</span></code></pre>
 <ul>
   <li><code>manifest</code> — the model's manifest. When the model publishes one, servers SHOULD serve it verbatim, so the model reads the same on every host. A server MAY serve its own manifest instead (for a model that publishes none, or where it chooses to diverge); it is then not canonical.</li>
   <li><code>source</code> and <code>hash</code> — the URI and content hash of a published manifest that the served <code>manifest</code> reproduces byte-for-byte. Verification is a hash comparison; missing provenance, or a mismatched hash, tells clients the manifest is server-authored.</li>
-  <li><code>server</code> — the server overlay: <code>tasks</code> (the subset of manifest tasks this server hosts, each optionally listing the subset of the manifest's <code>presets</code> it supports), <code>capabilities</code>, optional <code>limits</code> (restrictions; see below), and optional <code>adapters</code> (the server's adapter limits; see <a href="#adapters">Adapters</a>).</li>
+  <li><code>server</code> — the server overlay: <code>tasks</code> (the subset of manifest tasks this server hosts, each optionally listing the subset of the manifest's <code>presets</code> it supports), <code>capabilities</code>, optional <code>limits</code> (constraint overrides; see below), and optional <code>adapters</code> (the server's adapter limits; see <a href="#adapters">Adapters</a>).</li>
 </ul>
-<p><code>limits</code> lets a server serve less than the manifest describes, in two forms: tightening a parameter's constraints (merged by intersection), and disabling an <em>optional</em> input with <code>false</code> (for example <code>"inputs": {"last_image": false}</code> on a video task whose last-frame conditioning is optional). A required input cannot be disabled; a server that cannot satisfy a task's required inputs does not host that task. A request supplying a value for a disabled input fails with <code>invalid_request</code>, pointing at the input.</p>
+<p><code>limits</code> adjusts the manifest for this server, in two forms. Each parameter entry is a JSON Merge Patch (RFC 7396) applied to the manifest's declaration of that parameter. A server can tighten a constraint, such as a lower duration <code>max</code>, or relax one its own pipeline handles: a server that pads to the model's latent grid and crops back to the requested size sends <code>{"width": {"multiple_of": null}, "height": {"multiple_of": null}}</code> and accepts any size. Overrides change constraints only, never a parameter's type or meaning. The second form disables an <em>optional</em> input with <code>false</code> (for example <code>"inputs": {"last_image": false}</code> on a video task whose last-frame conditioning is optional). A required input cannot be disabled; a server that cannot satisfy a task's required inputs does not host that task. A request supplying a value for a disabled input fails with <code>invalid_request</code>, pointing at the input.</p>
 <p>Here is the shape of a discovery response, from a server that hosts one of the model's tasks, supports three of its presets, and caps duration:</p>
 <pre><code>{
   <span class="k">"spec"</span>: <span class="s">"gms/0.1"</span>,
@@ -497,37 +496,51 @@ event: error      <span class="c">→ the generation failed</span></code></pre>
 <p>A model that generates video and audio jointly SHOULD declare a <code>video</code> output that already contains the audio track, and MAY additionally declare a separate <code>audio</code> output; there is no protocol-level muxing.</p>
 
 <h3 id="parameters">Parameters</h3>
-<p>Each task declares its parameters in one flat <code>parameters</code> map. Every declaration carries a <code>type</code> (<code>number</code>, <code>integer</code>, <code>boolean</code>, or <code>string</code>) and any of: <code>min</code>, <code>max</code>, <code>multiple_of</code>, <code>enum</code>, <code>default</code>, <code>lattice</code>, <code>auto</code>, <code>active_when</code>, and <code>description</code>. There is no fixed set of parameters every model must accept: a task declares exactly the ones that mean something for it.</p>
+<p>Each task declares its parameters in one flat <code>parameters</code> map. Every declaration carries a <code>type</code> (<code>number</code>, <code>integer</code>, <code>boolean</code>, or <code>string</code>) and any of: <code>min</code>, <code>max</code>, <code>multiple_of</code>, <code>enum</code>, <code>default</code>, <code>lattice</code>, <code>auto</code>, <code>active_when</code>, <code>neutral</code>, and <code>description</code>. There is no fixed set of parameters every model must accept: a task declares exactly the ones that mean something for it.</p>
 <p>Names from the <a href="#core-vocabulary">core vocabulary</a> carry pinned meanings; the manifest only constrains them. Every other name is model-specific and is described in the <strong>GMS parameter schema dialect</strong>: scalars, arrays of scalars, and objects one flat level deep, with no <code>$ref</code>, <code>oneOf</code>/<code>anyOf</code>/<code>allOf</code>/<code>not</code>, conditionals, or pattern properties. This keeps every declared parameter renderable as a UI control. A manifest MUST NOT redefine the meaning of a core name or declare a model-specific parameter semantically equivalent to one.</p>
 
-<h3 id="guidance-type">Guidance semantics</h3>
-<p>A model that exposes <code>guidance_scale</code> also declares <code>guidance_type</code>, a string parameter whose <code>enum</code> lists the guidance modes the model supports: <code>cfg</code> (classifier-free guidance over a negative condition) or <code>distilled</code> (an embedded guidance conditioning signal). A model that supports both lists both, and the request selects one. Guidance-distilled models that expose no scale simply omit both parameters.</p>
-<div class="warning"><p>Don't infer guidance semantics from the parameter name. The same value that sharpens one model does nothing on another; read <code>guidance_type</code> and label your controls from it.</p></div>
+<h3 id="scales">Scales</h3>
+<p>Most numeric knobs in these models multiply a term of the computation: a guidance difference, an adapter's weight delta, an auxiliary gradient. GMS calls them <strong>scales</strong>. A model-specific scale is named for the term it scales and ends in <code>_scale</code> (<code>stg_scale</code>, <code>audio_cfg_scale</code>, <code>clip_guidance_scale</code>). Its declaration SHOULD state the formula in <code>description</code> and the value at which the scale has no effect in <code>neutral</code>, so a client can offer an "off" position without knowing the model. A model that combines several guidance terms in one call declares one scale per term.</p>
+
+<h3 id="guidance">Guidance</h3>
+<p>The name <code>guidance_scale</code> means different things in different codebases, so GMS does not use it. Two guidance mechanisms are common enough to define exactly, and each has its own core name:</p>
+<ul>
+  <li><code>cfg_scale</code>: classifier-free guidance. With <em>c</em> the model's prediction under the condition and <em>u</em> its prediction under the negative condition (the negative prompt when one is declared and supplied, otherwise the model's unconditional input), the guided prediction is <code>u + cfg_scale · (c − u)</code>. At <code>cfg_scale = 1</code> the result is <em>c</em> and guidance is off, so its <code>neutral</code> value is 1. The classifier-free guidance paper writes the same formula as <code>(1 + w) · c − w · u</code>; the two are related by <code>w = cfg_scale − 1</code>, and a model documented with <em>w</em> converts before declaring.</li>
+  <li><code>embedded_guidance_scale</code>: the scalar a guidance-distilled model receives as a conditioning input (a guidance embedding), with no negative pass. The definition fixes where the value goes; the model's training fixes what a given value does. It has no neutral value.</li>
+</ul>
+<p>The two are independent. A guidance-distilled model that still responds to classifier-free guidance declares both, and a request may set both. A model with neither mechanism declares neither. Every other guidance term (spatio-temporal guidance, CLIP guidance, per-modality CFG) is a model-specific <a href="#scales">scale</a> declared beside them.</p>
+<div class="warning"><p>Don't map a codebase's <code>guidance_scale</code> onto <code>cfg_scale</code> by name. Check the formula: in some codebases the name means embedded guidance, and in others it is <em>w</em>, off by one.</p></div>
 
 <h3 id="conditions">Conditional validity</h3>
-<p><code>active_when</code> marks an input or parameter that is only honored under a condition on another parameter: for example, a negative prompt that only applies while <code>guidance_scale &gt; 1</code>, declared as <code>{"parameter": "guidance_scale", "gt": 1}</code>. The condition language is deliberately small: comparisons on a single parameter (<code>eq</code>, <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>) and an <code>all</code> list. Servers MUST reject a request that supplies a value for an inactive input or parameter.</p>
+<p><code>active_when</code> marks an input or parameter that is only honored under a condition on another parameter: for example, a negative prompt that only applies while <code>cfg_scale &gt; 1</code>, declared as <code>{"parameter": "cfg_scale", "gt": 1}</code>. The condition language is deliberately small: comparisons on a single parameter (<code>eq</code>, <code>gt</code>, <code>gte</code>, <code>lt</code>, <code>lte</code>) and an <code>all</code> list. Servers MUST reject a request that supplies a value for an inactive input or parameter.</p>
 
 <h3 id="lattices">Value lattices</h3>
 <p>Dimension and length constraints are declared in the manifest. A <code>lattice</code> declares the valid grid (for example <code>{"frames": "8k+1", "fps": 24}</code>) and a <code>snap</code> policy: <code>nearest</code> (the default), <code>up</code>, or <code>reject</code>. When a server snaps a value, the value actually delivered shows in the output artifact's intrinsic properties (<code>duration</code>, <code>width</code>, <code>height</code>, <code>fps</code>). <code>duration</code> MAY declare <code>auto: true</code>, meaning the model chooses a length when the parameter is omitted.</p>
+<p>Grid constraints such as <code>multiple_of</code> describe the model's reference pipeline. They are facts a client can use, not requirements a standard imposes: a server whose pipeline removes one says so in <code>limits</code>, and under <code>snap: nearest</code> a client never has to know the grid at all.</p>
 
 <h3 id="presets">Presets</h3>
 <p>A preset is a named bundle of parameter values, flat under <code>parameters</code>, defined per task in the manifest: the model author's recommended recipes, such as a distilled configuration whose values only work together. Presets are optional. The name <code>default</code> is reserved and may be the empty object; other names are chosen by the author (<code>fast</code>, <code>quality</code>, and <code>distilled</code> appear in the examples). A server lists the presets it supports under <code>server.tasks.&lt;task&gt;.presets</code>. Request resolution is: task defaults, then the selected preset, then explicit <code>parameters</code>.</p>
 
 <h2 id="core-vocabulary">Core parameter vocabulary</h2>
-<p>Eleven names that carry the same meaning in every manifest. A task declares the subset that applies to it; none is universal (<code>fps</code> means nothing to an image model, <code>width</code> nothing to a music model). The vocabulary is intentionally small: expert parameters such as sigma schedules, timestep shifts, scheduler selection, and guidance windows are model-specific parameters or live in presets, and recurring model-specific parameters are promoted into the vocabulary over time (see <a href="#extensibility">Extensibility</a>).</p>
+<p>A name enters the core vocabulary only when its definition leaves nothing to argue about: a physical quantity (pixels, seconds, a count) or a pinned formula. Using a core name is opt-in per task, and a task that declares one accepts its definition. Names that cannot be pinned this way stay model-specific, including sampler parameters such as DDIM's η, sigma schedules, timestep shifts, and scheduler choice. Conventions are pinned along with meanings: sizes are always width then height, and aspect ratios are written width:height.</p>
+<p>Twelve names that carry the same meaning in every manifest. A task declares the subset that applies to it; none is universal (<code>fps</code> means nothing to an image model, <code>width</code> nothing to a music model). The vocabulary is intentionally small: expert parameters such as sigma schedules, timestep shifts, scheduler selection, and guidance windows are model-specific parameters or live in presets, and recurring model-specific parameters are promoted into the vocabulary over time (see <a href="#extensibility">Extensibility</a>).</p>
 <div class="table-wrap"><table>
   <tr><th>Parameter</th><th>Type</th><th>Meaning</th></tr>
-  <tr><td><code>seed</code></td><td>integer</td><td>Deterministic for an identical request and model revision. If omitted, the server picks one and reports it in the generation's <code>seed</code>.</td></tr>
+  <tr><td><code>seed</code></td><td>integer</td><td>Initial state of the generation's pseudo-random number generator. A task declares <code>seed</code> only when every random draw it makes derives from it, including draws in auxiliary stages such as prompt rewriting. If omitted, the server picks one and reports it in the generation's <code>seed</code>. A seed alone promises no particular output; see <a href="#reproducibility">Reproducibility</a>.</td></tr>
   <tr><td><code>steps</code></td><td>integer</td><td>Denoising steps of the primary stage.</td></tr>
-  <tr><td><code>guidance_scale</code></td><td>number</td><td>Primary guidance strength; semantics per <code>guidance_type</code>.</td></tr>
-  <tr><td><code>guidance_type</code></td><td>string</td><td><code>cfg</code> or <code>distilled</code>. See <a href="#guidance-type">Guidance semantics</a>.</td></tr>
-  <tr><td><code>width</code>, <code>height</code></td><td>integer</td><td>Requested output pixels, subject to declared constraints.</td></tr>
-  <tr><td><code>aspect_ratio</code></td><td>string</td><td>Alternative to width/height for bucket-constrained models (<code>"16:9"</code>).</td></tr>
+  <tr><td><code>cfg_scale</code></td><td>number</td><td>Classifier-free guidance, <code>u + cfg_scale · (c − u)</code>; 1 is off. See <a href="#guidance">Guidance</a>.</td></tr>
+  <tr><td><code>embedded_guidance_scale</code></td><td>number</td><td>Value passed to a guidance-distilled model's guidance embedding. See <a href="#guidance">Guidance</a>.</td></tr>
+  <tr><td><code>width</code>, <code>height</code></td><td>integer</td><td>Output size in pixels, subject to declared constraints.</td></tr>
+  <tr><td><code>megapixels</code></td><td>number</td><td>Output pixel count in millions (1 MP = 1,000,000 pixels). An alternative to <code>width</code> and <code>height</code>, never sent with them; with <code>aspect_ratio</code> it fixes the shape too. The server chooses the size and the artifact reports it.</td></tr>
+  <tr><td><code>aspect_ratio</code></td><td>string</td><td>Width:height as two positive integers (<code>"16:9"</code> is landscape). An alternative to <code>width</code>/<code>height</code> for bucket-constrained models, or paired with <code>megapixels</code>.</td></tr>
   <tr><td><code>duration</code></td><td>number</td><td>Requested length in seconds. The server maps it to frames or tokens per the declared lattice.</td></tr>
   <tr><td><code>fps</code></td><td>number</td><td>Settable only where the manifest declares it.</td></tr>
   <tr><td><code>num_outputs</code></td><td>integer</td><td>Number of independent samples.</td></tr>
   <tr><td><code>strength</code></td><td>number 0–1</td><td>Partial-schedule denoise from a source input (image-to-image, inpainting, repaint, upscale passes).</td></tr>
 </table></div>
+<p>Side-length labels such as <code>1k</code>, <code>2k</code>, and <code>4k</code> are not core values, because none names an exact pixel count. A model whose native API uses them maps them to <code>megapixels</code> or exposes them as a model-specific <code>enum</code>.</p>
+<h3 id="reproducibility">Reproducibility</h3>
+<p>A seed fixes the random draws. It does not fix the arithmetic: kernel selection, batch composition, and hardware can all change the output for the same seed. Determinism is a property a deployment has to work for, so GMS treats it as a declared capability. A server that has verified it advertises <code>reproducible</code>, which means an identical request, including <code>seed</code>, against the same <code>revision</code> on that server returns bit-identical outputs. Reproduction across different servers is not part of this specification.</p>
 <p>Output encoding is not a parameter: the request's <code>output_format</code> names the media type to deliver, and <code>response_format</code> chooses between hosted URLs and inline base64.</p>
 
 <h2 id="input-values">Input values</h2>
@@ -677,9 +690,9 @@ event: error      <span class="c">→ the generation failed</span></code></pre>
   <li><strong>Workflow graphs.</strong> The specification describes single invocations. Chaining is client-side: pass an earlier generation's output URL as an input to the next one.</li>
   <li><strong>Training and fine-tuning.</strong></li>
   <li><strong>Bidirectional realtime sessions</strong> (interactive world models, live avatars) — a companion specification sharing the manifest and the input/output vocabulary.</li>
-  <li><strong>A universal scheduler or guidance registry.</strong> Scheduler and sampler choices are model-specific parameters.</li>
+  <li><strong>A universal scheduler or guidance registry.</strong> Scheduler and sampler choices, and their parameters (DDIM's η, sigma schedules, shifts), are model-specific parameters. Guidance has two defined names (<code>cfg_scale</code>, <code>embedded_guidance_scale</code>) and every other guidance term is a model-specific scale.</li>
 </ul>
-<p><strong>Deferred from this draft</strong> (considered, and intentionally left out until the core is proven): weighted prompt parts, segment-level chunk events with replay, per-stage progress, prompt regions and schedules, structured text-input microformats, structured control-conditioning inputs, latent and tensor input types, protocol-level muxing, webhooks, and a stage-toggling mechanism. Servers and models needing them today use model-specific parameters and vendor extensions.</p>
+<p><strong>Deferred from this draft</strong> (considered, and intentionally left out until the core is proven): weighted prompt parts, segment-level chunk events with replay, per-stage progress, prompt regions, keyframed prompt and parameter schedules (per-frame value curves of the kind Deforum uses), structured text-input microformats, structured control-conditioning inputs, latent and tensor input types, protocol-level muxing, webhooks, and a stage-toggling mechanism. Servers and models needing them today use model-specific parameters and vendor extensions.</p>
 
 <h2 id="example">End-to-end example</h2>
 <p>This example walks through the full API with LTX 2.5: an audiovisual model with joint video+audio output, a frame lattice, model-chosen duration, and a distilled preset.</p>
@@ -699,7 +712,7 @@ event: error      <span class="c">→ the generation failed</span></code></pre>
         <span class="k">"inputs"</span>: {
           <span class="k">"prompt"</span>: { <span class="k">"type"</span>: <span class="s">"text"</span>, <span class="k">"required"</span>: true },
           <span class="k">"negative_prompt"</span>: { <span class="k">"type"</span>: <span class="s">"text"</span>,
-            <span class="k">"active_when"</span>: { <span class="k">"parameter"</span>: <span class="s">"guidance_scale"</span>, <span class="k">"gt"</span>: 1 } },
+            <span class="k">"active_when"</span>: { <span class="k">"parameter"</span>: <span class="s">"cfg_scale"</span>, <span class="k">"gt"</span>: 1 } },
           <span class="k">"image"</span>: { <span class="k">"type"</span>: <span class="s">"image"</span>, <span class="k">"required"</span>: true }
         },
         <span class="k">"outputs"</span>: {
@@ -714,11 +727,10 @@ event: error      <span class="c">→ the generation failed</span></code></pre>
           <span class="k">"duration"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"min"</span>: 1, <span class="k">"max"</span>: 20, <span class="k">"auto"</span>: true,
             <span class="k">"lattice"</span>: { <span class="k">"frames"</span>: <span class="s">"8k+1"</span>, <span class="k">"fps"</span>: 24, <span class="k">"snap"</span>: <span class="s">"nearest"</span> } },
           <span class="k">"steps"</span>: { <span class="k">"type"</span>: <span class="s">"integer"</span>, <span class="k">"default"</span>: 30, <span class="k">"min"</span>: 1, <span class="k">"max"</span>: 100 },
-          <span class="k">"guidance_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"default"</span>: 3.0, <span class="k">"min"</span>: 1.0, <span class="k">"max"</span>: 10.0 },
-          <span class="k">"guidance_type"</span>: { <span class="k">"type"</span>: <span class="s">"string"</span>, <span class="k">"enum"</span>: [<span class="s">"cfg"</span>, <span class="s">"distilled"</span>], <span class="k">"default"</span>: <span class="s">"cfg"</span> },
+          <span class="k">"cfg_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"default"</span>: 3.0, <span class="k">"min"</span>: 1.0, <span class="k">"max"</span>: 10.0, <span class="k">"neutral"</span>: 1.0 },
           <span class="k">"seed"</span>: { <span class="k">"type"</span>: <span class="s">"integer"</span> },
-          <span class="k">"stg_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"min"</span>: 0.0, <span class="k">"max"</span>: 4.0, <span class="k">"default"</span>: 1.0 },
-          <span class="k">"audio_guidance_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"min"</span>: 0.0, <span class="k">"max"</span>: 15.0, <span class="k">"default"</span>: 7.0 },
+          <span class="k">"stg_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"min"</span>: 0.0, <span class="k">"max"</span>: 4.0, <span class="k">"default"</span>: 1.0, <span class="k">"neutral"</span>: 0.0 },
+          <span class="k">"audio_cfg_scale"</span>: { <span class="k">"type"</span>: <span class="s">"number"</span>, <span class="k">"min"</span>: 0.0, <span class="k">"max"</span>: 15.0, <span class="k">"default"</span>: 7.0, <span class="k">"neutral"</span>: 1.0 },
           <span class="k">"video_decoder"</span>: { <span class="k">"type"</span>: <span class="s">"string"</span>, <span class="k">"enum"</span>: [<span class="s">"conv"</span>, <span class="s">"diffusion"</span>], <span class="k">"default"</span>: <span class="s">"conv"</span> },
           <span class="k">"enhance_prompt"</span>: { <span class="k">"type"</span>: <span class="s">"boolean"</span>, <span class="k">"default"</span>: false,
             <span class="k">"description"</span>: <span class="s">"Run the prompt-enhancement stage before generating."</span> }
@@ -727,8 +739,8 @@ event: error      <span class="c">→ the generation failed</span></code></pre>
           <span class="k">"default"</span>: {},
           <span class="k">"fast"</span>: { <span class="k">"parameters"</span>: { <span class="k">"steps"</span>: 20, <span class="k">"video_decoder"</span>: <span class="s">"conv"</span> } },
           <span class="k">"quality"</span>: { <span class="k">"parameters"</span>: { <span class="k">"steps"</span>: 40, <span class="k">"video_decoder"</span>: <span class="s">"diffusion"</span> } },
-          <span class="k">"distilled"</span>: { <span class="k">"parameters"</span>: { <span class="k">"steps"</span>: 8, <span class="k">"guidance_scale"</span>: 1.0,
-            <span class="k">"stg_scale"</span>: 0.0, <span class="k">"audio_guidance_scale"</span>: 1.0 } }
+          <span class="k">"distilled"</span>: { <span class="k">"parameters"</span>: { <span class="k">"steps"</span>: 8, <span class="k">"cfg_scale"</span>: 1.0,
+            <span class="k">"stg_scale"</span>: 0.0, <span class="k">"audio_cfg_scale"</span>: 1.0 } }
         }
       }
     },
@@ -739,7 +751,7 @@ event: error      <span class="c">→ the generation failed</span></code></pre>
     <span class="k">"capabilities"</span>: [<span class="s">"sse"</span>, <span class="s">"previews"</span>, <span class="s">"stream"</span>, <span class="s">"wait"</span>]
   }
 }</code></pre>
-<p>From this manifest, a client knows that the negative prompt only applies while <code>guidance_scale &gt; 1</code>, that durations snap to a 24 fps frame grid (and the model picks a length when <code>duration</code> is omitted), that this server offers the distilled recipe but not the quality one, that video can be streamed while it generates, and that this server applies no adapters.</p>
+<p>From this manifest, a client knows that the negative prompt only applies while <code>cfg_scale &gt; 1</code>, that the distilled preset sets every guidance scale to its <code>neutral</code> value, that durations snap to a 24 fps frame grid (and the model picks a length when <code>duration</code> is omitted), that this server offers the distilled recipe but not the quality one, that video can be streamed while it generates, and that this server applies no adapters.</p>
 
 <h3>Create the generation</h3>
 <pre><code>POST /v1/generations
@@ -793,7 +805,7 @@ data: { <span class="c">…the resource below…</span> }</code></pre>
   <span class="k">"seed"</span>: 42,
   <span class="k">"usage"</span>: { <span class="k">"compute_seconds"</span>: 41.2 }
 }</code></pre>
-<p>The requested 8 seconds became 8.33, the nearest point on the 8k+1 frame grid, and the artifact's <code>duration</code> reports it. The preset expanded into its parameter values on the server. Re-sending the same request with the returned <code>seed</code> against the same <code>revision</code> reproduces the clip on any host of this model.</p>
+<p>The requested 8 seconds became 8.33, the nearest point on the 8k+1 frame grid, and the artifact's <code>duration</code> reports it. The preset expanded into its parameter values on the server. The returned <code>seed</code> is the one the generation used. This server does not advertise <code>reproducible</code>, so sending the same request with that seed again does not promise an identical clip.</p>
 
 <hr>
 

@@ -427,20 +427,23 @@ components:
             additionalProperties: false
         capabilities:
           type: array
-          description: "Advertised capabilities: sse, previews, stream, presigned_upload, wait, adapters. A server hosting an adapter-capable model MAY omit `adapters` (e.g. a compiled deployment with no weight swapping); requests carrying `adapters` then fail 501."
+          description: "Advertised capabilities: sse, previews, stream, presigned_upload, wait, adapters, reproducible. `reproducible` means an identical request (including `seed`) against the same `revision` on this server returns bit-identical outputs; advertise it only when verified. A server hosting an adapter-capable model MAY omit `adapters` (e.g. a compiled deployment with no weight swapping); requests carrying `adapters` then fail 501."
           items:
             type: string
-            enum: [sse, previews, stream, presigned_upload, wait, adapters]
+            enum: [sse, previews, stream, presigned_upload, wait, adapters, reproducible]
         limits:
           type: object
           description: |
-            Optional per-task tightenings, merged by intersection — parameter
-            constraints (e.g. `{"image_to_video": {"duration": {"max": 10}}}`) and,
+            Optional per-task constraint overrides — each parameter entry is a JSON
+            Merge Patch (RFC 7396) applied to the manifest's declaration, so a server
+            can tighten a constraint (`{"image_to_video": {"duration": {"max": 10}}}`)
+            or relax one its pipeline handles (`{"text_to_image": {"width":
+            {"multiple_of": null}}}` for a server that pads and crops) — and,
             under the `inputs` key, disabled optional inputs
             (e.g. `{"inputs": {"negative_prompt": false}}`). Only optional inputs
             may be disabled — never required ones. A request supplying a value for
-            a disabled input fails 400 `invalid_request`. A server may tighten,
-            never loosen or restructure.
+            a disabled input fails 400 `invalid_request`. Overrides change
+            constraints only, never a parameter's type or meaning.
           additionalProperties:
             type: object
             properties:
@@ -528,8 +531,8 @@ components:
           type: object
           description: |
             All model parameters as a flat map of name → constraint or schema.
-            Core vocabulary names (seed, steps, guidance_scale, guidance_type, width, height,
-            aspect_ratio, duration, fps, num_outputs, strength) and model-specific
+            Core vocabulary names (seed, steps, cfg_scale, embedded_guidance_scale, width, height,
+            megapixels, aspect_ratio, duration, fps, num_outputs, strength) and model-specific
             parameters live together. Core names use `ParamSpec` constraints;
             model-specific names use the GMS parameter schema dialect.
           additionalProperties: true
@@ -583,8 +586,8 @@ components:
       type: object
       description: |
         Constraints on one core-vocabulary parameter. Type and meaning are pinned
-        by the core vocabulary (seed, steps, guidance_scale, guidance_type, width, height,
-        aspect_ratio, duration, fps, num_outputs, strength); only per-model constraints
+        by the core vocabulary (seed, steps, cfg_scale, embedded_guidance_scale, width, height,
+        megapixels, aspect_ratio, duration, fps, num_outputs, strength); only per-model constraints
         appear here.
       properties:
         type:
@@ -604,6 +607,9 @@ components:
         auto:
           type: boolean
           description: "`duration` only: when true and omitted, the model chooses a length."
+        neutral:
+          type: number
+          description: For a scale, the value at which it has no effect (1 for `cfg_scale`, 0 for most additive guidance terms).
         active_when:
           $ref: "#/components/schemas/ActiveWhen"
         description: { type: string }
@@ -743,8 +749,8 @@ components:
           type: object
           description: |
             All model parameters as a flat object. Core vocabulary names
-            (seed, steps, guidance_scale, guidance_type, width, height, aspect_ratio, duration,
-            fps, num_outputs, strength) and model-specific parameters live here together.
+            (seed, steps, cfg_scale, embedded_guidance_scale, width, height, megapixels,
+            aspect_ratio, duration, fps, num_outputs, strength) and model-specific parameters live here together.
             The manifest defines valid names and constraints per task.
           additionalProperties: true
         output_format:
@@ -830,7 +836,7 @@ components:
           description: When this generation and its output URLs expire.
         seed:
           type: integer
-          description: The seed used. Present when `complete`.
+          description: The seed used to initialize the generation's random number generator. Present when `complete`. Reproduction is promised only under capability `reproducible`.
         usage:
           type: object
           description: Accounting for the generation.
@@ -907,7 +913,7 @@ components:
               type: string
             pointer:
               type: string
-              description: JSON Pointer into the request body, e.g. `/parameters/guidance_scale`.
+              description: JSON Pointer into the request body, e.g. `/parameters/cfg_scale`.
 
     # ── SSE event payloads ───────────────────────────────────────────────────
 
