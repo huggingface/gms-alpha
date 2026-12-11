@@ -85,7 +85,7 @@
 
     "coreParamName": {
       "description": "The core vocabulary of gms/0.1.",
-      "enum": ["seed", "steps", "guidance_scale", "guidance_type", "width", "height", "aspect_ratio", "duration", "fps", "num_outputs", "strength"]
+      "enum": ["seed", "steps", "cfg_scale", "embedded_guidance_scale", "width", "height", "megapixels", "aspect_ratio", "duration", "fps", "num_outputs", "strength"]
     },
 
     "paramSpec": {
@@ -100,6 +100,7 @@
         "default": { "description": "Value used when the parameter is omitted." },
         "lattice": { "$ref": "#/$defs/lattice" },
         "auto": { "type": "boolean", "description": "duration only: when true and the parameter is omitted, the model chooses a length." },
+        "neutral": { "type": "number", "description": "For a scale: the value at which it has no effect (1 for cfg_scale)." },
         "active_when": { "$ref": "#/$defs/activeWhen" },
         "description": { "type": "string" }
       },
@@ -126,6 +127,7 @@
         "multiple_of": { "type": "number", "exclusiveMinimum": 0 },
         "enum": { "type": "array", "minItems": 1, "items": { "type": ["number", "integer", "boolean", "string"] } },
         "default": { "type": ["number", "integer", "boolean", "string"] },
+        "neutral": { "type": "number", "description": "For a scale: the value at which it has no effect. Model-specific scales SHOULD declare it and state their formula in description." },
         "description": { "type": "string" }
       },
       "additionalProperties": false
