@@ -30,8 +30,7 @@ GET /v1/models/black-forest-labs/flux.2
           "width":  { "type": "integer", "default": 1024, "min": 256, "max": 2048, "multiple_of": 16 },
           "height": { "type": "integer", "default": 1024, "min": 256, "max": 2048, "multiple_of": 16 },
           "steps":  { "type": "integer", "default": 50, "min": 1, "max": 100 },
-          "guidance_scale": { "type": "number", "default": 4.0, "min": 1.0, "max": 10.0 },
-          "guidance_type":  { "type": "string", "enum": ["distilled"], "default": "distilled" },
+          "embedded_guidance_scale": { "type": "number", "default": 4.0, "min": 1.0, "max": 10.0 },
           "seed": { "type": "integer" },
           "num_outputs": { "type": "integer", "default": 1, "min": 1, "max": 4 },
           "caption_upsample_temperature": { "type": "number", "min": 0, "max": 1, "default": 0.15 }
@@ -56,7 +55,7 @@ GET /v1/models/black-forest-labs/flux.2
 }
 ```
 
-Each task declares its parameters in one flat, typed map: core-vocabulary names like `steps` and `seed` carry the same meaning in every manifest, and everything else is model-specific. From this response, a client can render a complete interface and validate requests before sending them. A server that doesn't handle image inputs hosts `text_to_image` alone and lists only that under `server.tasks`.
+Each task declares its parameters in one flat, typed map: core-vocabulary names like `steps`, `seed`, and `cfg_scale` carry the same meaning in every manifest, and everything else is model-specific. A name is core only when its definition can't be argued with: a quantity (pixels, seconds, megapixels) or a pinned formula (`cfg_scale` is `u + s · (c − u)`, 1 is off). Using one is opt-in per model. From this response, a client can render a complete interface and validate requests before sending them. A server that doesn't handle image inputs hosts `text_to_image` alone and lists only that under `server.tasks`.
 
 ## 2. Generate
 
@@ -111,7 +110,7 @@ On models that decode incrementally, `…/outputs/video/stream` is a growing fil
 
 ## 4. Read the results
 
-The completed generation carries its named outputs, the seed used, and the model revision that ran. Each artifact reports its delivered properties, so a value the server snapped to the model's grid is visible in the output itself:
+The completed generation carries its named outputs, the seed used, and the model revision that ran. The seed alone does not promise the same output on a rerun; a server that has verified bit-identical reruns advertises the `reproducible` capability. Each artifact reports its delivered properties, so a value the server snapped to the model's grid is visible in the output itself:
 
 ```json
 {

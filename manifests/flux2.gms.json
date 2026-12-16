@@ -45,17 +45,12 @@
           "min": 1,
           "max": 100
         },
-        "guidance_scale": {
+        "embedded_guidance_scale": {
           "type": "number",
           "default": 4.0,
           "min": 1.0,
           "max": 10.0,
-          "description": "Embedded (distilled) guidance signal; no negative condition."
-        },
-        "guidance_type": {
-          "type": "string",
-          "enum": ["distilled"],
-          "default": "distilled"
+          "description": "Value passed to the model's guidance embedding. No negative condition."
         },
         "seed": {"type": "integer"},
         "num_outputs": {
@@ -117,17 +112,12 @@
           "min": 1,
           "max": 100
         },
-        "guidance_scale": {
+        "embedded_guidance_scale": {
           "type": "number",
           "default": 4.0,
           "min": 1.0,
           "max": 10.0,
-          "description": "Embedded (distilled) guidance signal; no negative condition."
-        },
-        "guidance_type": {
-          "type": "string",
-          "enum": ["distilled"],
-          "default": "distilled"
+          "description": "Value passed to the model's guidance embedding. No negative condition."
         },
         "seed": {"type": "integer"},
         "num_outputs": {
