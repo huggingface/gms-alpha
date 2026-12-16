@@ -427,7 +427,7 @@ components:
             additionalProperties: false
         capabilities:
           type: array
-          description: "Advertised capabilities: sse, previews, stream, presigned_upload, wait, adapters, reproducible. `reproducible` means an identical request (including `seed`) against the same `revision` on this server returns bit-identical outputs; advertise it only when verified. A server hosting an adapter-capable model MAY omit `adapters` (e.g. a compiled deployment with no weight swapping); requests carrying `adapters` then fail 501."
+          description: "Advertised capabilities: sse, previews, stream, presigned_upload, wait, adapters, reproducible. `reproducible` means an identical request (including `seed`) against the same `revision` on this server returns bit-identical outputs; advertise it only when verified, and only for tasks whose every stochastic stage is seeded. A server hosting an adapter-capable model MAY omit `adapters` (e.g. a compiled deployment with no weight swapping); requests carrying `adapters` then fail 501."
           items:
             type: string
             enum: [sse, previews, stream, presigned_upload, wait, adapters, reproducible]
@@ -609,7 +609,7 @@ components:
           description: "`duration` only: when true and omitted, the model chooses a length."
         neutral:
           type: number
-          description: For a scale, the value at which it has no effect (1 for `cfg_scale`, 0 for most additive guidance terms).
+          description: The value at which the parameter has no effect, when it has one (1 for `cfg_scale`, 0 for most additive guidance terms and blend weights).
         active_when:
           $ref: "#/components/schemas/ActiveWhen"
         description: { type: string }
